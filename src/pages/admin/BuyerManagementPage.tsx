@@ -613,27 +613,41 @@ export const BuyerManagementPage: React.FC = () => {
       {/* Add / Edit Buyer Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl border border-neutral-200 bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-neutral-100 pb-4">
-              <h2 className="font-display text-lg font-bold text-neutral-950">
-                {editingBuyer ? 'Edit Buyer' : 'Add Buyer'}
-              </h2>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="buyer-modal-title"
+            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-xl"
+          >
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-neutral-100 px-6 py-5">
+              <div>
+                <h2 id="buyer-modal-title" className="font-display text-lg font-bold text-neutral-950">
+                  {editingBuyer ? 'Edit Buyer' : 'Add Buyer'}
+                </h2>
+                <p className="mt-0.5 text-xs text-neutral-500">
+                  {editingBuyer
+                    ? 'Update owner details and the kiosks they operate.'
+                    : 'Create an owner account and optionally provision their kiosks.'}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="rounded-full p-1 text-neutral-400 hover:bg-neutral-100"
+                aria-label="Close"
+                className="-mr-1.5 rounded-full p-1.5 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-700"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            {formError && (
-              <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-                {formError}
-              </div>
-            )}
+            <form onSubmit={handleSaveBuyer} className="flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
+              {formError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                  {formError}
+                </div>
+              )}
 
-            <form onSubmit={handleSaveBuyer} className="mt-4 space-y-4">
               <div>
                 <label className="block text-xs font-medium text-neutral-700">
                   Full Name
@@ -644,7 +658,7 @@ export const BuyerManagementPage: React.FC = () => {
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Clara Reyes"
-                  className="mt-1 w-full rounded-xl border border-neutral-200 px-3.5 py-2 text-xs"
+                  className="mt-1.5 w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10"
                 />
               </div>
 
@@ -659,7 +673,7 @@ export const BuyerManagementPage: React.FC = () => {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="clara@partner.ph"
-                    className="mt-1 w-full rounded-xl border border-neutral-200 px-3.5 py-2 text-xs"
+                    className="mt-1.5 w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10"
                   />
                 </div>
                 <div>
@@ -685,7 +699,7 @@ export const BuyerManagementPage: React.FC = () => {
                     type="text"
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-neutral-200 px-3.5 py-2 text-xs"
+                    className="mt-1.5 w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10"
                   />
                 </div>
                 <div>
@@ -696,7 +710,7 @@ export const BuyerManagementPage: React.FC = () => {
                     type="text"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-neutral-200 px-3.5 py-2 text-xs"
+                    className="mt-1.5 w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10"
                   />
                 </div>
               </div>
@@ -746,11 +760,11 @@ export const BuyerManagementPage: React.FC = () => {
                                 {k.id}
                               </span>
                               {isOwnedByOther ? (
-                                <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
+                                <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
                                   Currently: {k.owner?.fullName}
                                 </span>
                               ) : isChecked ? (
-                                <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
+                                <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                                   Assigned
                                 </span>
                               ) : null}
@@ -758,7 +772,7 @@ export const BuyerManagementPage: React.FC = () => {
                             <p className="text-[11px] text-neutral-700 font-medium truncate">
                               {k.name}
                             </p>
-                            <p className="text-[10px] text-neutral-400">
+                            <p className="shrink-0 text-[10px] text-neutral-400">
                               {k.city || k.location}
                             </p>
                           </div>
@@ -794,7 +808,7 @@ export const BuyerManagementPage: React.FC = () => {
                         <label className="block text-[11px] font-medium text-neutral-700 mb-1.5">
                           Number of Kiosks to Distribute
                         </label>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           {[1, 2, 3].map((num) => (
                             <button
                               key={num}
@@ -824,7 +838,7 @@ export const BuyerManagementPage: React.FC = () => {
                         </div>
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           <div>
-                            <label className="block text-[10px] font-medium text-neutral-600">
+                            <label className="block text-[11px] font-medium text-neutral-600">
                               Kiosk ID (auto if empty)
                             </label>
                             <input
@@ -836,11 +850,11 @@ export const BuyerManagementPage: React.FC = () => {
                                   ? `KIOSK-${(username || fullName).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 8)}-01`
                                   : 'KIOSK-OWNER-01'
                               }
-                              className="mt-0.5 w-full rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 font-mono text-xs uppercase"
+                              className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 font-mono text-xs uppercase"
                             />
                           </div>
                           <div>
-                            <label className="block text-[10px] font-medium text-neutral-600">
+                            <label className="block text-[11px] font-medium text-neutral-600">
                               Display Name
                             </label>
                             <input
@@ -848,13 +862,13 @@ export const BuyerManagementPage: React.FC = () => {
                               value={dedicatedKioskName}
                               onChange={(e) => setDedicatedKioskName(e.target.value)}
                               placeholder={fullName ? `${fullName} — Station 1` : 'Station 1'}
-                              className="mt-0.5 w-full rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs"
+                              className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
                             />
                           </div>
                         </div>
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           <div>
-                            <label className="block text-[10px] font-medium text-neutral-600">
+                            <label className="block text-[11px] font-medium text-neutral-600">
                               City
                             </label>
                             <input
@@ -862,11 +876,11 @@ export const BuyerManagementPage: React.FC = () => {
                               value={dedicatedKioskCity}
                               onChange={(e) => setDedicatedKioskCity(e.target.value)}
                               placeholder="Zamboanga City"
-                              className="mt-0.5 w-full rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs"
+                              className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
                             />
                           </div>
                           <div>
-                            <label className="block text-[10px] font-medium text-neutral-600">
+                            <label className="block text-[11px] font-medium text-neutral-600">
                               Address / Branch
                             </label>
                             <input
@@ -874,7 +888,7 @@ export const BuyerManagementPage: React.FC = () => {
                               value={dedicatedKioskAddress}
                               onChange={(e) => setDedicatedKioskAddress(e.target.value)}
                               placeholder="Branch 1 Terminal"
-                              className="mt-0.5 w-full rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs"
+                              className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
                             />
                           </div>
                         </div>
@@ -893,7 +907,7 @@ export const BuyerManagementPage: React.FC = () => {
                           </div>
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                             <div>
-                              <label className="block text-[10px] font-medium text-neutral-600">
+                              <label className="block text-[11px] font-medium text-neutral-600">
                                 Kiosk ID (auto if empty)
                               </label>
                               <input
@@ -905,11 +919,11 @@ export const BuyerManagementPage: React.FC = () => {
                                     ? `KIOSK-${(username || fullName).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 8)}-02`
                                     : 'KIOSK-OWNER-02'
                                 }
-                                className="mt-0.5 w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 font-mono text-xs uppercase"
+                                className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 font-mono text-xs uppercase"
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-medium text-neutral-600">
+                              <label className="block text-[11px] font-medium text-neutral-600">
                                 Display Name
                               </label>
                               <input
@@ -917,13 +931,13 @@ export const BuyerManagementPage: React.FC = () => {
                                 value={dedicatedKiosk2Name}
                                 onChange={(e) => setDedicatedKiosk2Name(e.target.value)}
                                 placeholder={fullName ? `${fullName} — Station 2` : 'Station 2'}
-                                className="mt-0.5 w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs"
+                                className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
                               />
                             </div>
                           </div>
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                             <div>
-                              <label className="block text-[10px] font-medium text-neutral-600">
+                              <label className="block text-[11px] font-medium text-neutral-600">
                                 City
                               </label>
                               <input
@@ -931,11 +945,11 @@ export const BuyerManagementPage: React.FC = () => {
                                 value={dedicatedKiosk2City}
                                 onChange={(e) => setDedicatedKiosk2City(e.target.value)}
                                 placeholder="Zamboanga City"
-                                className="mt-0.5 w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs"
+                                className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-medium text-neutral-600">
+                              <label className="block text-[11px] font-medium text-neutral-600">
                                 Address / Branch
                               </label>
                               <input
@@ -943,7 +957,7 @@ export const BuyerManagementPage: React.FC = () => {
                                 value={dedicatedKiosk2Address}
                                 onChange={(e) => setDedicatedKiosk2Address(e.target.value)}
                                 placeholder="Branch 2 Terminal"
-                                className="mt-0.5 w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs"
+                                className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
                               />
                             </div>
                           </div>
@@ -982,7 +996,7 @@ export const BuyerManagementPage: React.FC = () => {
                                   <span className="text-[11px] text-neutral-500 truncate flex-1">
                                     {k.name}
                                   </span>
-                                  <span className="text-[10px] text-neutral-400">
+                                  <span className="shrink-0 text-[10px] text-neutral-400">
                                     {k.owner ? `Owned by ${k.owner.fullName}` : 'Unassigned'}
                                   </span>
                                 </label>
@@ -995,19 +1009,20 @@ export const BuyerManagementPage: React.FC = () => {
                   )}
                 </div>
               )}
+              </div>
 
-              <div className="flex items-center justify-end gap-2 border-t border-neutral-100 pt-4">
+              <div className="flex shrink-0 items-center justify-end gap-2 border-t border-neutral-100 bg-neutral-50/60 px-6 py-4">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="rounded-full border border-neutral-200 px-4 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+                  className="rounded-full border border-neutral-200 bg-white px-5 py-2.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-full bg-neutral-950 px-5 py-2 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-50"
+                  className="rounded-full bg-neutral-950 px-6 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving ? 'Saving...' : editingBuyer ? 'Save' : 'Create Owner'}
                 </button>
