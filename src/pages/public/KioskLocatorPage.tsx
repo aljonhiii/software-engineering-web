@@ -11,108 +11,87 @@ import {
   ChevronDown,
   CheckCircle2,
   Send,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
-import { fetchPublicKiosks, submitCustomerInquiry } from '../../api/client';
-import { PublicKiosk } from '../../types';
+import { fetchPublicKiosks, fetchPublicShoeTypes, submitCustomerInquiry } from '../../api/client';
+import { PublicKiosk, ShoeType } from '../../types';
+import { DEFAULT_SHOE_TYPES, shoeImageFor } from '../../components/admin/hardware';
 import { KioskMap, MapKioskItem } from '../../components/map/KioskMap';
 import { StatusBadge } from '../../components/common/StatusBadge';
 
-const HERO_SLIDES = [
-  {
-    id: 'leather',
-    label: 'Leather Shoes',
-    category: 'Leather Shoes',
-    image:
-      'https://images.unsplash.com/photo-1614252235316-8c857d38b5f4?auto=format&fit=crop&w=1200&q=85',
-    cutout: '/shoes/leather.png',
-  },
-  {
-    id: 'sneakers',
-    label: 'Everyday Sneakers',
-    category: 'Other Shoes',
-    image:
-      'https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=1200&q=85',
-    cutout: '/shoes/sneakers.png',
-  },
-  {
-    id: 'running',
-    label: 'Sports & Running',
-    category: 'Other Shoes',
-    image:
-      'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1200&q=85',
-    cutout: '/shoes/sports.png',
-  },
-] as const;
+/** Location cards per page in the 3 x 3 #locations grid */
+const LOCATIONS_PER_PAGE = 9;
 
 const STEPS = [
   {
     step: '01',
     title: 'Pick shoe type',
-    body: 'Choose Leather Shoes or Other Shoes on the kiosk screen.',
+    body: 'Choose Leather, Canvas, Mesh, or Synthetic shoes on the kiosk screen.',
   },
   {
     step: '02',
-    title: 'Select a cycle',
-    body: 'Pick Sanitation (3m), Deodorize (4m), or Disinfection (5m).',
+    title: 'Pick your mist',
+    body: 'Disinfectant (₱20), Deodorizer (₱20), or both (₱40). Add the Warm-Air Dryer for ₱20.',
   },
   {
     step: '03',
-    title: 'Pay cash or QR',
-    body: 'Insert coins or bills, or scan QR Ph with GCash or Maya.',
+    title: 'Pay coins or QR',
+    body: 'Insert ₱1, ₱5, ₱10 or ₱20 coins, or scan QR Ph with GCash or Maya.',
   },
   {
     step: '04',
-    title: 'Load your pair',
-    body: 'Tuck laces inside your shoes and close the locked chamber door.',
+    title: 'Hang your pair',
+    body: 'Hang both shoes on the two hooks, openings up, tuck the laces in, and close the acrylic door.',
   },
   {
     step: '05',
-    title: 'Walk out clean',
-    body: 'The door unlocks automatically as soon as the cycle finishes.',
+    title: 'Walk out fresh',
+    body: 'The door latch stays locked during treatment and unlocks automatically when it finishes.',
   },
 ];
 
 const SERVICES = [
   {
-    name: 'Sanitation',
-    time: '3 mins',
-    price: '₱30',
-    desc: 'Clears surface dust and wipes outer sole edges.',
+    name: 'Disinfectant',
+    time: '≈ 2 mins',
+    price: '₱20',
+    desc: 'Brushless fine mist that targets germs, bacteria and fungi inside the lining and insoles.',
   },
   {
-    name: 'Deodorize',
-    time: '4 mins',
+    name: 'Deodorizer',
+    time: '≈ 2 mins',
+    price: '₱20',
+    desc: 'Brushless fine mist that neutralizes sweat and stale odors inside the shoe.',
+  },
+  {
+    name: 'Disinfectant + Deodorizer',
+    time: '≈ 4 mins',
     price: '₱40',
-    desc: 'Removes sweat odor and airs out the interior.',
-  },
-  {
-    name: 'Disinfection',
-    time: '5 mins',
-    price: '₱50',
-    desc: 'Treats bacteria and fungi inside the lining and insoles.',
+    desc: 'Both mists run one after the other from separate tanks, so they never mix.',
   },
 ];
 
 const BENEFITS = [
   {
-    title: 'Done in 3 to 5 minutes',
-    body: 'No overnight drying or leaving your shoes at a shop.',
+    title: 'Done in minutes',
+    body: 'Each mist takes about 2 minutes. Warm-air drying adds about 2 more.',
   },
   {
-    title: 'Safe for leather and fabric',
-    body: 'Separate foam and brush settings for leather and non-leather pairs.',
+    title: 'Brushless, gentle care',
+    body: 'Your pair hangs on hooks while only fine mist and warm air reach the inside. No brushes, no soaking.',
   },
   {
-    title: 'Coins, bills, or QR Ph',
-    body: 'Pay with loose change, paper bills, GCash, or Maya.',
+    title: 'Coins or QR Ph',
+    body: 'Pay with ₱1, ₱5, ₱10 or ₱20 coins, GCash, or Maya.',
   },
   {
-    title: 'Locked while cleaning',
-    body: 'The chamber door stays magnetically locked until your cycle is done.',
+    title: 'Locked while treating',
+    body: 'The electronic door latch stays locked until your cycle is done.',
   },
   {
-    title: 'UV light and warm air',
-    body: 'Add UV treatment (+₱25) or warm air drying (+₱20) when needed.',
+    title: 'Optional warm-air dryer',
+    body: 'Add the Warm-Air Dryer (+₱20) after choosing at least one mist.',
   },
   {
     title: 'Live kiosk status',
@@ -120,28 +99,38 @@ const BENEFITS = [
   },
 ];
 
-const FAQS = [
-  {
-    q: 'How long does one cleaning take?',
-    a: 'Sanitation takes 3 minutes, Deodorize takes 4 minutes, and Disinfection takes 5 minutes.',
-  },
-  {
-    q: 'What shoes can I put inside?',
-    a: 'KixCleen supports two categories: Leather Shoes (dress shoes, boots, loafers) and Other Shoes (sneakers, school shoes, running shoes, and canvas).',
-  },
-  {
-    q: 'How do I pay at the kiosk?',
-    a: 'You can pay with coins (₱1 to ₱20), bills (₱20 to ₱100), or scan the on-screen QR Ph code with GCash or Maya.',
-  },
-  {
-    q: 'What should I do before closing the door?',
-    a: 'Place one pair upright on the tray and tuck the laces inside both shoes so they do not catch on the brushes.',
-  },
-  {
-    q: 'How do I know if a kiosk is available right now?',
-    a: 'Check the map on this page. Green markers mean the kiosk is online and ready for use.',
-  },
-];
+function buildFaqs(shoeNames: string[]) {
+  const list =
+    shoeNames.length > 1
+      ? `${shoeNames.slice(0, -1).join(', ')} and ${shoeNames[shoeNames.length - 1]}`
+      : shoeNames[0] || 'Leather, Canvas, Mesh and Synthetic Shoes';
+  return [
+    {
+      q: 'How long does one cleaning take?',
+      a: 'Disinfectant and Deodorizer each take about 2 minutes. If you pick both, they run one after the other (about 4 minutes). The optional Warm-Air Dryer adds about 2 minutes.',
+    },
+    {
+      q: 'What shoes can I put inside?',
+      a: `KixCleen treats ${list}: for example dress and school shoes, canvas sneakers, running and basketball shoes, and PU leather sneakers.`,
+    },
+    {
+      q: 'Can I choose both Disinfectant and Deodorizer?',
+      a: 'Yes. Pick one or both (₱20 each). Choose at least one mist before adding the Warm-Air Dryer (+₱20).',
+    },
+    {
+      q: 'How do I pay at the kiosk?',
+      a: 'Insert ₱1, ₱5, ₱10 or ₱20 coins, or scan the on-screen QR Ph code with GCash or Maya.',
+    },
+    {
+      q: 'What should I do before closing the door?',
+      a: 'Hang your pair vertically on the two hooks with the openings facing up, tuck the laces inside, then close the acrylic door firmly so the latch can lock.',
+    },
+    {
+      q: 'How do I know if a kiosk is available right now?',
+      a: 'Check the map on this page. Green markers mean the kiosk is online and ready for use.',
+    },
+  ];
+}
 
 export const KioskLocatorPage: React.FC = () => {
   const [kiosks, setKiosks] = useState<PublicKiosk[]>([]);
@@ -158,6 +147,8 @@ export const KioskLocatorPage: React.FC = () => {
   const [detailModalKiosk, setDetailModalKiosk] = useState<PublicKiosk | null>(null);
 
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [shoeTypes, setShoeTypes] = useState<ShoeType[]>(DEFAULT_SHOE_TYPES);
+  const [locationsPage, setLocationsPage] = useState<number>(1);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // Customer Order & Inquiry Form State
@@ -225,7 +216,35 @@ export const KioskLocatorPage: React.FC = () => {
 
   useEffect(() => {
     loadKiosks();
+    // Shoe types are managed in the Web Admin; keep the 4 approved types if the API is unreachable
+    fetchPublicShoeTypes()
+      .then((res) => {
+        if (res.success && Array.isArray(res.shoeTypes) && res.shoeTypes.length > 0) {
+          setShoeTypes(res.shoeTypes);
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const totalLocationPages = Math.max(1, Math.ceil(kiosks.length / LOCATIONS_PER_PAGE));
+
+  // Keep the current page valid when the kiosk list shrinks
+  useEffect(() => {
+    setLocationsPage((page) => Math.min(Math.max(1, page), totalLocationPages));
+  }, [totalLocationPages]);
+
+  const safeLocationsPage = Math.min(locationsPage, totalLocationPages);
+  const pagedKiosks = kiosks.slice(
+    (safeLocationsPage - 1) * LOCATIONS_PER_PAGE,
+    safeLocationsPage * LOCATIONS_PER_PAGE
+  );
+
+  const goToLocationsPage = (page: number) => {
+    setLocationsPage(Math.min(Math.max(1, page), totalLocationPages));
+    document.getElementById('locations')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const faqs = useMemo(() => buildFaqs(shoeTypes.map((s) => s.name)), [shoeTypes]);
 
   const cities = useMemo(() => {
     const set = new Set<string>();
@@ -271,7 +290,7 @@ export const KioskLocatorPage: React.FC = () => {
     [kiosks]
   );
 
-  const currentHero = HERO_SLIDES[activeSlide] ?? HERO_SLIDES[0];
+  const currentHero = shoeTypes[activeSlide] ?? shoeTypes[0];
 
   const handleSelectLocationCard = (kiosk: PublicKiosk) => {
     setSelectedKioskId(kiosk.id);
@@ -422,7 +441,7 @@ export const KioskLocatorPage: React.FC = () => {
           <div className="order-2 space-y-8 lg:order-1 lg:col-span-4 lg:pb-4">
             <div className="space-y-5">
               <p className="max-w-xs text-xs leading-relaxed font-medium tracking-[0.12em] text-neutral-700 uppercase">
-                SELF-SERVICE SHOE CLEANING KIOSKS. DROP IN YOUR PAIR, PICK A CYCLE, AND WALK OUT FRESH IN MINUTES.
+                SELF-SERVICE SHOE CARE STATIONS. HANG YOUR PAIR, PICK A FINE MIST, AND WALK OUT FRESH IN MINUTES.
               </p>
 
               <div className="flex flex-wrap items-center gap-2.5">
@@ -443,24 +462,15 @@ export const KioskLocatorPage: React.FC = () => {
 
             <div className="flex items-center gap-4 pt-2">
               <div className="flex flex-col items-start gap-2">
-                <a
-                  href="#categories"
-                  className="rounded-full border border-neutral-300 px-4 py-1.5 text-[11px] font-medium tracking-wider text-neutral-800 uppercase transition hover:border-neutral-950"
-                >
-                  LEATHER SHOES
-                </a>
-                <a
-                  href="#categories"
-                  className="rounded-full border border-neutral-300 px-4 py-1.5 text-[11px] font-medium tracking-wider text-neutral-800 uppercase transition hover:border-neutral-950"
-                >
-                  EVERYDAY SNEAKERS
-                </a>
-                <a
-                  href="#categories"
-                  className="rounded-full border border-neutral-300 px-4 py-1.5 text-[11px] font-medium tracking-wider text-neutral-800 uppercase transition hover:border-neutral-950"
-                >
-                  UV &amp; WARM DRYER
-                </a>
+                {[...shoeTypes.slice(0, 2).map((st) => st.name), 'Warm-Air Dryer'].map((label) => (
+                  <a
+                    key={label}
+                    href="#categories"
+                    className="rounded-full border border-neutral-300 px-4 py-1.5 text-[11px] font-medium tracking-wider text-neutral-800 uppercase transition hover:border-neutral-950"
+                  >
+                    {label}
+                  </a>
+                ))}
               </div>
 
               <div className="hidden sm:flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-neutral-200 bg-neutral-100 shadow-inner">
@@ -474,8 +484,8 @@ export const KioskLocatorPage: React.FC = () => {
             <div className="relative flex w-full flex-col items-center">
               <div className="relative flex h-[280px] w-full max-w-[420px] sm:h-[330px] items-center justify-center">
                 <img
-                  src={currentHero.cutout}
-                  alt={currentHero.label}
+                  src={currentHero ? shoeImageFor(currentHero) : '/shoes/synthetic.png'}
+                  alt={currentHero?.name || 'Shoes'}
                   className="max-h-[240px] sm:max-h-[280px] w-auto object-contain transition-transform duration-500 hover:scale-105 drop-shadow-[0_20px_24px_rgba(0,0,0,0.12)]"
                 />
                 {/* Natural Ground Contact Shadow */}
@@ -483,7 +493,7 @@ export const KioskLocatorPage: React.FC = () => {
               </div>
 
               <div className="mt-4 flex items-center gap-1.5">
-                {HERO_SLIDES.map((s, idx) => (
+                {shoeTypes.map((s, idx) => (
                   <button
                     key={s.id}
                     type="button"
@@ -494,7 +504,7 @@ export const KioskLocatorPage: React.FC = () => {
                         : 'border border-neutral-200 text-neutral-600 hover:border-neutral-950 hover:text-neutral-950'
                     }`}
                   >
-                    {s.label}
+                    {s.name}
                   </button>
                 ))}
               </div>
@@ -505,9 +515,9 @@ export const KioskLocatorPage: React.FC = () => {
           <div className="order-3 space-y-5 lg:col-span-3 lg:pb-4">
             <div className="mx-auto lg:mx-0 h-44 w-44 overflow-hidden rounded-tl-none rounded-tr-[88px] rounded-br-[88px] rounded-bl-[88px] border border-neutral-200 bg-neutral-100">
               <img
-                src="https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?auto=format&fit=crop&w=800&q=85"
-                alt="Clean white sneakers"
-                className="h-full w-full object-cover"
+                src="/machine/shoe-care-station-hero.png"
+                alt="KixCleen Shoe Care Station"
+                className="h-full w-full scale-125 object-cover object-[50%_40%]"
               />
             </div>
 
@@ -759,65 +769,42 @@ export const KioskLocatorPage: React.FC = () => {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="max-w-xl">
             <h2 className="font-display text-2xl font-bold tracking-tight text-neutral-950 sm:text-3xl">
-              Shoe Categories &amp; Cycles
+              Shoe Types &amp; Treatments
             </h2>
             <p className="mt-1 text-sm text-neutral-600">
-              Two shoe categories and three timed cleaning options.
+              {shoeTypes.length} shoe types, two brushless fine-mist treatments, and an optional warm-air dryer.
             </p>
           </div>
 
-          {/* 2 Main Categories */}
-          <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* Leather Shoes */}
-            <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
-              <div className="aspect-[16/9] w-full overflow-hidden bg-neutral-100">
-                <img
-                  src="https://images.unsplash.com/photo-1614252235316-8c857d38b5f4?auto=format&fit=crop&w=1200&q=85"
-                  alt="Leather Shoes"
-                  className="h-full w-full object-cover"
-                />
-              </div>
-              <div className="p-6">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-display text-xl font-bold text-neutral-950">
-                    Leather Shoes
-                  </h3>
-                  <span className="rounded-full border border-neutral-200 px-3 py-0.5 text-xs font-medium text-neutral-600">
-                    Conditioning Care
-                  </span>
+          {/* Shoe types (managed in the Web Admin) */}
+          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2">
+            {shoeTypes.map((st) => (
+              <div key={st.id} className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
+                <div className="flex aspect-[16/9] w-full items-center justify-center bg-gradient-to-b from-neutral-50 to-neutral-100 p-6">
+                  <img
+                    src={shoeImageFor(st)}
+                    alt={st.name}
+                    className="h-full w-full object-contain drop-shadow-[0_16px_18px_rgba(0,0,0,0.12)]"
+                    loading="lazy"
+                  />
                 </div>
-                <p className="mt-2 text-sm text-neutral-600">
-                  Formal dress shoes, leather boots, and loafers. Cleaned with low-moisture foam and soft buffing.
-                </p>
-              </div>
-            </div>
-
-            {/* Other Shoes */}
-            <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
-              <div className="aspect-[16/9] w-full overflow-hidden bg-neutral-100">
-                <img
-                  src="https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=1200&q=85"
-                  alt="Other Shoes including sneakers, sports, school and canvas shoes"
-                  className="h-full w-full object-cover"
-                />
-              </div>
-              <div className="p-6">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-display text-xl font-bold text-neutral-950">
-                    Other Shoes
-                  </h3>
-                  <span className="rounded-full border border-neutral-200 px-3 py-0.5 text-xs font-medium text-neutral-600">
-                    All Non-Leather
-                  </span>
+                <div className="p-6">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-display text-xl font-bold text-neutral-950">{st.name}</h3>
+                    {st.badge && (
+                      <span className="shrink-0 rounded-full border border-neutral-200 px-3 py-0.5 text-xs font-medium text-neutral-600">
+                        {st.badge}
+                      </span>
+                    )}
+                  </div>
+                  {st.description && <p className="mt-2 text-sm text-neutral-600">{st.description}</p>}
+                  {st.materialCareNote && <p className="mt-1 text-xs text-neutral-400">{st.materialCareNote}</p>}
                 </div>
-                <p className="mt-2 text-sm text-neutral-600">
-                  School shoes, sneakers, sports shoes, running shoes, and canvas footwear. Washed with gentle foam, sole scrubbing, and warm air.
-                </p>
               </div>
-            </div>
+            ))}
           </div>
 
-          {/* 3 Services + 2 Add-Ons */}
+          {/* Treatments (one or both) */}
           <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
             {SERVICES.map((s) => (
               <div
@@ -840,10 +827,10 @@ export const KioskLocatorPage: React.FC = () => {
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-200 bg-white px-5 py-4 text-xs text-neutral-600">
             <div>
-              <strong className="text-neutral-950">Optional Add-Ons:</strong> UV Light Bacterial Removal (+₱25) and Warm Air Dryer (+₱20).
+              <strong className="text-neutral-950">Optional Add-On:</strong> Warm-Air Dryer (+₱20), available after choosing at least one mist.
             </div>
             <div>
-              <strong className="text-neutral-950">Accepted Payments:</strong> Coins, Bills, GCash, and Maya QR.
+              <strong className="text-neutral-950">Accepted Payments:</strong> Coins (₱1 to ₱20), GCash, Maya, and QR Ph.
             </div>
           </div>
         </div>
@@ -861,25 +848,25 @@ export const KioskLocatorPage: React.FC = () => {
                 About KixCleen
               </h2>
               <p className="text-sm leading-relaxed text-neutral-600">
-                Washing shoes by hand takes hours of scrubbing and drying. Sudden rain, street dust, and daily commutes leave footwear damp and dirty when you need them most.
+                Caring for shoes at home takes time, and drying them takes even longer. Sudden rain, street dust, and daily commutes leave footwear damp and smelly when you need them most.
               </p>
               <p className="text-sm leading-relaxed text-neutral-600">
-                KixCleen puts automated shoe-cleaning kiosks in malls, campuses, and transport hubs. Each kiosk pairs a enclosed cleaning chamber with live online status so you can find an open machine and clean your shoes in minutes.
+                KixCleen puts self-service Shoe Care Stations in malls, campuses, and transport hubs. Both shoes hang inside a locked acrylic chamber under fine-mist nozzles and warm-air outlets, and every station shows its live status online so you can find an open machine in seconds.
               </p>
             </div>
 
             <div className="lg:col-span-6 grid grid-cols-2 gap-4">
               <div className="aspect-[4/5] overflow-hidden rounded-2xl bg-neutral-100">
                 <img
-                  src="https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=900&q=85"
-                  alt="Sneaker care"
+                  src="/machine/shoe-care-station-hero.png"
+                  alt="Shoe Care Station with a pair hanging in the acrylic chamber"
                   className="h-full w-full object-cover"
                 />
               </div>
               <div className="aspect-[4/5] overflow-hidden rounded-2xl bg-neutral-100">
                 <img
-                  src="https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=900&q=85"
-                  alt="Footwear detail"
+                  src="/machine/shoe-care-station-internal.png"
+                  alt="Cutaway of the Shoe Care Station showing the two solution tanks, pumps and drying fan"
                   className="h-full w-full object-cover"
                 />
               </div>
@@ -934,7 +921,7 @@ export const KioskLocatorPage: React.FC = () => {
           </div>
 
           <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {kiosks.map((kiosk) => (
+            {pagedKiosks.map((kiosk) => (
               <div
                 key={kiosk.id}
                 className="flex flex-col justify-between rounded-2xl border border-neutral-200 p-5"
@@ -977,6 +964,54 @@ export const KioskLocatorPage: React.FC = () => {
               </div>
             ))}
           </div>
+
+          {kiosks.length > LOCATIONS_PER_PAGE && (
+            <nav
+              className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-neutral-100 pt-5 sm:flex-row"
+              aria-label="Locations pages"
+            >
+              <p className="text-xs text-neutral-500">
+                Showing {(safeLocationsPage - 1) * LOCATIONS_PER_PAGE + 1}–
+                {Math.min(safeLocationsPage * LOCATIONS_PER_PAGE, kiosks.length)} of {kiosks.length} locations
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => goToLocationsPage(safeLocationsPage - 1)}
+                  disabled={safeLocationsPage === 1}
+                  className="inline-flex items-center gap-1 rounded-full border border-neutral-200 px-3.5 py-1.5 text-xs font-medium text-neutral-700 transition hover:border-neutral-950 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  Previous
+                </button>
+                {Array.from({ length: totalLocationPages }, (_, idx) => idx + 1).map((page) => (
+                  <button
+                    key={page}
+                    type="button"
+                    onClick={() => goToLocationsPage(page)}
+                    aria-label={`Page ${page}`}
+                    aria-current={page === safeLocationsPage ? 'page' : undefined}
+                    className={`h-8 min-w-8 rounded-full px-2.5 text-xs font-semibold transition ${
+                      page === safeLocationsPage
+                        ? 'bg-neutral-950 text-white'
+                        : 'border border-neutral-200 text-neutral-700 hover:border-neutral-950'
+                    }`}
+                  >
+                    {page}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => goToLocationsPage(safeLocationsPage + 1)}
+                  disabled={safeLocationsPage === totalLocationPages}
+                  className="inline-flex items-center gap-1 rounded-full border border-neutral-200 px-3.5 py-1.5 text-xs font-medium text-neutral-700 transition hover:border-neutral-950 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </nav>
+          )}
         </div>
       </section>
 
@@ -991,7 +1026,7 @@ export const KioskLocatorPage: React.FC = () => {
           </h2>
 
           <div className="mt-8 space-y-2.5">
-            {FAQS.map((item, idx) => {
+            {faqs.map((item, idx) => {
               const isOpen = openFaq === idx;
               return (
                 <div

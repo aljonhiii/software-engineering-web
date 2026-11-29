@@ -43,6 +43,68 @@ export interface AdminKioskOwnerInfo {
   notes: string | null;
 }
 
+/** Shoe Care Station hardware subsystems */
+export type HardwarePartCategory = 'consumables' | 'control' | 'actuators' | 'io';
+
+export type HardwarePartStatus = 'optimal' | 'warning' | 'critical';
+
+/** One of the 13 hardware parts reported per kiosk */
+export interface HardwarePartHealth {
+  key: string;
+  name: string;
+  shortCode: string;
+  category: HardwarePartCategory;
+  categoryLabel: string;
+  metricLabel: string;
+  image: string;
+  healthPercent: number;
+  status: HardwarePartStatus;
+}
+
+/** Shoe type managed in the Web Admin (read by the kiosk and the landing page) */
+export interface ShoeType {
+  id: string;
+  name: string;
+  description: string;
+  badge: string;
+  materialCareNote: string;
+  imageKey: string | null;
+  imageUrl: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface ShoeTypePayload {
+  name: string;
+  description?: string;
+  badge?: string;
+  materialCareNote?: string;
+  imageKey?: string | null;
+  imageUrl?: string | null;
+  isActive?: boolean;
+  sortOrder?: number;
+}
+
+export interface HourlyActivityBucket {
+  label: string;
+  rangeLabel: string;
+  startHour: number;
+  endHour: number;
+  orders: number;
+  revenue: number;
+}
+
+export interface CategoryBreakdownItem {
+  id: string;
+  name: string;
+  count: number;
+  revenue: number;
+  imageUrl: string | null;
+  isActive: boolean;
+}
+
 export interface AdminKiosk {
   id: string;
   name: string;
@@ -60,6 +122,10 @@ export interface AdminKiosk {
   doorLocked: boolean;
   waterLevelPercent: number;
   soapLevelPercent: number;
+  disinfectantLevelPercent?: number;
+  deodorizerLevelPercent?: number;
+  partsHealth?: HardwarePartHealth[];
+  overallHealthPercent?: number;
   currentOrderId: string | null;
   currentActivity: string;
   lastHeartbeat: string | null;
@@ -139,15 +205,19 @@ export interface AdminOverviewData {
   totalOrders?: number;
   uptimePct?: number;
   serviceDistribution?: {
-    sanitation: number;
-    deodorize: number;
-    disinfection: number;
+    disinfectant: number;
+    deodorizer: number;
+    combo: number;
+    dryerAddon: number;
   };
-  categoryDistribution?: {
-    leather: number;
-    sneakers: number;
-  };
+  /** Orders keyed by shoe type name (Leather Shoes, Canvas Shoes, ... + custom types) */
+  categoryDistribution?: Record<string, number>;
+  categoryBreakdown?: CategoryBreakdownItem[];
+  hourlyActivity?: HourlyActivityBucket[];
+  fleetHealthPercent?: number;
   fleetConsumables?: {
+    disinfectantPercent?: number;
+    deodorizerPercent?: number;
     waterPercent: number;
     soapPercent: number;
   };

@@ -10,6 +10,7 @@ import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
 import { KioskManagementPage } from './pages/admin/KioskManagementPage';
 import { BuyerManagementPage } from './pages/admin/BuyerManagementPage';
 import { AdminInquiriesPage } from './pages/admin/AdminInquiriesPage';
+import { ShoeTypesManagementPage } from './pages/admin/ShoeTypesManagementPage';
 
 export function App() {
   return (
@@ -36,6 +37,7 @@ export function App() {
           >
             <Route index element={<AdminOverviewPage />} />
             <Route path="kiosks" element={<KioskManagementPage />} />
+            <Route path="shoe-types" element={<ShoeTypesManagementPage />} />
             <Route path="buyers" element={<BuyerManagementPage />} />
             <Route path="inquiries" element={<AdminInquiriesPage />} />
           </Route>

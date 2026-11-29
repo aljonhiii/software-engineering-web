@@ -7,6 +7,8 @@ import {
   KioskAssignmentRecord,
   BuyerInvitationInfo,
   CustomerInquiry,
+  ShoeType,
+  ShoeTypePayload,
 } from '../types';
 
 /**
@@ -580,5 +582,90 @@ export async function deleteAdminInquiry(id: string): Promise<{
 }> {
   return apiRequest(`/admin/inquiries/${encodeURIComponent(id)}`, {
     method: 'DELETE',
+  });
+}
+
+// ============================================================================
+// Shoe Types (public list + Super Admin CRUD)
+// ============================================================================
+export async function fetchPublicShoeTypes(): Promise<{
+  success: boolean;
+  count: number;
+  shoeTypes: ShoeType[];
+}> {
+  return apiRequest('/public/shoe-types');
+}
+
+export async function fetchAdminShoeTypes(): Promise<{
+  success: boolean;
+  count: number;
+  shoeTypes: ShoeType[];
+}> {
+  return apiRequest('/admin/shoe-types');
+}
+
+export async function createAdminShoeType(payload: ShoeTypePayload): Promise<{
+  success: boolean;
+  message: string;
+  shoeType: ShoeType;
+}> {
+  return apiRequest('/admin/shoe-types', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAdminShoeType(
+  id: string,
+  payload: Partial<ShoeTypePayload>
+): Promise<{
+  success: boolean;
+  message: string;
+  shoeType: ShoeType;
+}> {
+  return apiRequest(`/admin/shoe-types/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function toggleAdminShoeTypeStatus(
+  id: string,
+  isActive?: boolean
+): Promise<{
+  success: boolean;
+  message: string;
+  shoeType: ShoeType;
+}> {
+  return apiRequest(`/admin/shoe-types/${encodeURIComponent(id)}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify(isActive === undefined ? {} : { isActive }),
+  });
+}
+
+export async function deleteAdminShoeType(id: string): Promise<{
+  success: boolean;
+  message: string;
+}> {
+  return apiRequest(`/admin/shoe-types/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+// ============================================================================
+// Hardware parts health (demo refill / wear simulation)
+// ============================================================================
+export async function updateAdminKioskPartsHealth(
+  kioskId: string,
+  partsHealth: Record<string, number>
+): Promise<{
+  success: boolean;
+  message: string;
+  kiosk: AdminKiosk;
+  overallHealthPercent: number;
+}> {
+  return apiRequest(`/admin/kiosks/${encodeURIComponent(kioskId)}/parts-health`, {
+    method: 'PATCH',
+    body: JSON.stringify({ partsHealth }),
   });
 }

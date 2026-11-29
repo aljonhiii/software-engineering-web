@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { Activity, Plus, Search, X } from 'lucide-react';
 import {
   fetchAdminKiosks,
   fetchAdminBuyers,
@@ -11,6 +11,9 @@ import { AdminKiosk, AdminBuyer, KioskOperatingStatus } from '../../types';
 import { KioskMap } from '../../components/map/KioskMap';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
+import { KioskPartsHealthModal } from '../../components/admin/KioskPartsHealthModal';
+import { getKioskParts, getOverallHealth, healthTone } from '../../components/admin/hardware';
+import { useAdminRefresh, useAdminSearch } from '../../hooks/useAdminShell';
 
 interface KioskFormState {
   id: string;
@@ -40,8 +43,7 @@ const initialForm: KioskFormState = {
   isActive: true,
   isPublic: true,
   operatingHours: '8:00 AM - 10:00 PM Daily',
-  servicesOffered:
-    'Sanitation, Disinfection, Deodorize, UV Light Bacterial Removal, Dryer',
+  servicesOffered: 'Disinfectant, Deodorizer, Warm-Air Dryer',
   buyerId: '',
 };
 
@@ -62,6 +64,9 @@ export const KioskManagementPage: React.FC = () => {
 
   const [confirmToggleKiosk, setConfirmToggleKiosk] = useState<AdminKiosk | null>(null);
   const [toggling, setToggling] = useState<boolean>(false);
+  const [partsKioskId, setPartsKioskId] = useState<string | null>(null);
+
+  useAdminSearch(setSearch);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -81,6 +86,8 @@ export const KioskManagementPage: React.FC = () => {
       setLoading(false);
     }
   }, []);
+
+  useAdminRefresh(loadData);
 
   useEffect(() => {
     loadData();
@@ -238,13 +245,13 @@ export const KioskManagementPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-[24px] bg-white/80 p-5">
         <div>
-          <h1 className="font-display text-2xl font-bold text-neutral-950">
-            Kiosks
-          </h1>
+          <p className="text-sm font-semibold text-[#111827]">
+            {kiosks.length} registered machines
+          </p>
           <p className="mt-0.5 text-xs text-neutral-500">
-            Register machines, edit coordinates, and update status.
+            Register machines, edit coordinates, update status, and inspect hardware parts health.
           </p>
         </div>
 
@@ -305,7 +312,7 @@ export const KioskManagementPage: React.FC = () => {
       </div>
 
       {/* Table */}
-      <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
+      <div className="overflow-hidden rounded-[24px] bg-white">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
@@ -314,6 +321,7 @@ export const KioskManagementPage: React.FC = () => {
                 <th className="px-4 py-3 font-medium">Location</th>
                 <th className="px-4 py-3 font-medium">Coordinates</th>
                 <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Hardware Health</th>
                 <th className="px-4 py-3 font-medium">Buyer</th>
                 <th className="px-4 py-3 font-medium">Map Visibility</th>
                 <th className="px-5 py-3 text-right font-medium">Actions</th>
@@ -322,13 +330,13 @@ export const KioskManagementPage: React.FC = () => {
             <tbody className="divide-y divide-neutral-100">
               {loading && kiosks.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-neutral-400">
+                  <td colSpan={8} className="py-12 text-center text-neutral-400">
                     Loading...
                   </td>
                 </tr>
               ) : filteredKiosks.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-neutral-400">
+                  <td colSpan={8} className="py-12 text-center text-neutral-400">
                     No kiosks found.
                   </td>
                 </tr>
@@ -367,6 +375,28 @@ export const KioskManagementPage: React.FC = () => {
                     </td>
 
                     <td className="px-4 py-3.5">
+                      {(() => {
+                        const overall = getOverallHealth(k);
+                        const tone = healthTone(overall);
+                        const low = getKioskParts(k).filter((p) => p.healthPercent < 80).length;
+                        return (
+                          <div>
+                            <span
+                              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                              style={{ background: tone.soft, color: tone.text }}
+                            >
+                              <span className="h-1.5 w-1.5 rounded-full" style={{ background: tone.color }} />
+                              {overall}%
+                            </span>
+                            <p className="mt-1 text-[10px] text-neutral-400">
+                              {low === 0 ? 'All parts optimal' : `${low} part${low === 1 ? '' : 's'} need attention`}
+                            </p>
+                          </div>
+                        );
+                      })()}
+                    </td>
+
+                    <td className="px-4 py-3.5">
                       {k.owner ? (
                         <div>
                           <p className="font-medium text-neutral-950">
@@ -397,6 +427,14 @@ export const KioskManagementPage: React.FC = () => {
 
                     <td className="px-5 py-3.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setPartsKioskId(k.id)}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#111827] px-3 py-1 text-xs font-medium text-white hover:bg-black"
+                        >
+                          <Activity className="h-3 w-3" />
+                          Parts Health
+                        </button>
                         <button
                           type="button"
                           onClick={() => openEditModal(k)}
@@ -662,6 +700,14 @@ export const KioskManagementPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <KioskPartsHealthModal
+        kiosk={kiosks.find((item) => item.id === partsKioskId) ?? null}
+        onClose={() => setPartsKioskId(null)}
+        onKioskUpdated={(updated) =>
+          setKiosks((list) => list.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)))
+        }
+      />
 
       <ConfirmModal
         open={Boolean(confirmToggleKiosk)}

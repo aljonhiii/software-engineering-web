@@ -16,6 +16,7 @@ import { AdminBuyer, AdminKiosk } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { TabletQrModal } from '../../components/common/TabletQrModal';
+import { useAdminRefresh, useAdminSearch } from '../../hooks/useAdminShell';
 
 export const BuyerManagementPage: React.FC = () => {
   const [buyers, setBuyers] = useState<AdminBuyer[]>([]);
@@ -28,7 +29,20 @@ export const BuyerManagementPage: React.FC = () => {
 
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingBuyer, setEditingBuyer] = useState<AdminBuyer | null>(null);
-  const [fullName, setFullName] = useState<string>('');
+  const [firstName, setFirstName] = useState<string>('');
+  const [middleName, setMiddleName] = useState<string>('');
+  const [lastName, setLastName] = useState<string>('');
+  // The backend stores a single fullName, so the separate fields are joined here.
+  const fullName = [firstName, middleName, lastName]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(' ');
+  const setFullName = (value: string) => {
+    const parts = value.trim().split(/\s+/).filter(Boolean);
+    setFirstName(parts[0] ?? '');
+    setLastName(parts.length > 1 ? parts[parts.length - 1] : '');
+    setMiddleName(parts.slice(1, -1).join(' '));
+  };
   const [email, setEmail] = useState<string>('');
   const [username, setUsername] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
@@ -89,6 +103,9 @@ export const BuyerManagementPage: React.FC = () => {
       setLoading(false);
     }
   }, []);
+
+  useAdminSearch(setSearch);
+  useAdminRefresh(loadData);
 
   useEffect(() => {
     loadData();
@@ -648,18 +665,51 @@ export const BuyerManagementPage: React.FC = () => {
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-medium text-neutral-700">
-                  Full Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Clara Reyes"
-                  className="mt-1.5 w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10"
-                />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="buyer-first-name" className="block text-xs font-medium text-neutral-700">
+                    First Name
+                  </label>
+                  <input
+                    id="buyer-first-name"
+                    type="text"
+                    required
+                    autoComplete="given-name"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="Clara"
+                    className="mt-1.5 w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="buyer-middle-name" className="block text-xs font-medium text-neutral-700">
+                    Middle Name <span className="font-normal text-neutral-400">(optional)</span>
+                  </label>
+                  <input
+                    id="buyer-middle-name"
+                    type="text"
+                    autoComplete="additional-name"
+                    value={middleName}
+                    onChange={(e) => setMiddleName(e.target.value)}
+                    placeholder="Santos"
+                    className="mt-1.5 w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="buyer-last-name" className="block text-xs font-medium text-neutral-700">
+                    Last Name
+                  </label>
+                  <input
+                    id="buyer-last-name"
+                    type="text"
+                    required={!editingBuyer}
+                    autoComplete="family-name"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="Reyes"
+                    className="mt-1.5 w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

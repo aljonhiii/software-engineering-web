@@ -1,22 +1,53 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import {
-  RefreshCw,
-  ArrowUpRight,
-  ShoppingBag,
-  Users,
-  Cpu,
-  Mail,
-} from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowUpRight, ShoppingBag, Users, Cpu, Mail } from 'lucide-react';
 import { fetchAdminOverview } from '../../api/client';
-import { AdminOverviewData } from '../../types';
+import { AdminKiosk, AdminOverviewData, HourlyActivityBucket } from '../../types';
 import { KioskMap } from '../../components/map/KioskMap';
+import { ShoeCareStationStage } from '../../components/admin/ShoeCareStationStage';
+import { HardwareHealthMatrix } from '../../components/admin/HardwareHealthMatrix';
+import { HourlyActivityChart } from '../../components/admin/HourlyActivityChart';
+import { PartsHealthLogCard } from '../../components/admin/PartsHealthLogCard';
+import { ModulePortInspector } from '../../components/admin/ModulePortInspector';
+import { getKioskParts } from '../../components/admin/hardware';
+import { useAdminSocket } from '../../hooks/useAdminSocket';
+import { useAdminRefresh, useAdminSearch } from '../../hooks/useAdminShell';
+
+const EMPTY_BUCKETS: HourlyActivityBucket[] = [8, 10, 12, 14, 16, 18, 20].map((h) => ({
+  label: `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? 'am' : 'pm'}`,
+  rangeLabel: '',
+  startHour: h,
+  endHour: h + 2,
+  orders: 0,
+  revenue: 0,
+}));
+
+/** Apply a live machine:status payload (heartbeat or admin parts update) to a kiosk row. */
+function mergeMachineStatus(k: AdminKiosk, p: any): AdminKiosk {
+  return {
+    ...k,
+    status: p.status ?? k.status,
+    doorLocked: p.doorLocked ?? k.doorLocked,
+    currentOrderId: p.currentOrderId !== undefined ? p.currentOrderId : k.currentOrderId,
+    currentActivity: p.currentActivity ?? k.currentActivity,
+    lastHeartbeat: p.lastHeartbeat ?? k.lastHeartbeat,
+    partsHealth: p.partsHealth ?? k.partsHealth,
+    overallHealthPercent: p.overallHealthPercent ?? k.overallHealthPercent,
+    disinfectantLevelPercent: p.disinfectantLevelPercent ?? k.disinfectantLevelPercent,
+    deodorizerLevelPercent: p.deodorizerLevelPercent ?? k.deodorizerLevelPercent,
+    waterLevelPercent: p.waterLevelPercent ?? k.waterLevelPercent,
+    soapLevelPercent: p.soapLevelPercent ?? k.soapLevelPercent,
+  };
+}
 
 export const AdminOverviewPage: React.FC = () => {
+  const navigate = useNavigate();
   const [data, setData] = useState<AdminOverviewData | null>(null);
   const [selectedKioskId, setSelectedKioskId] = useState<string | null>(null);
+  const [selectedPartKey, setSelectedPartKey] = useState<string | null>('disinfectantReservoir');
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -24,30 +55,91 @@ export const AdminOverviewPage: React.FC = () => {
     try {
       const res = await fetchAdminOverview();
       if (res.success && res.overview) {
+        const kiosks = res.overview.kiosks;
         setData(res.overview);
-        if (!selectedKioskId && res.overview.kiosks.length > 0) {
-          const firstWithCoords = res.overview.kiosks.find((k) => k.hasValidCoordinates);
-          setSelectedKioskId(firstWithCoords?.id || res.overview.kiosks[0].id);
-        }
+        setSelectedKioskId((prev) => {
+          if (prev && kiosks.some((k) => k.id === prev)) return prev;
+          const firstWithCoords = kiosks.find((k) => k.hasValidCoordinates);
+          return firstWithCoords?.id || kiosks[0]?.id || null;
+        });
       }
     } catch (err: any) {
       setError(err.message || 'Could not load overview telemetry.');
     } finally {
       setLoading(false);
     }
-  }, [selectedKioskId]);
+  }, []);
 
   useEffect(() => {
     loadOverview();
+    return () => {
+      if (reloadTimer.current) clearTimeout(reloadTimer.current);
+    };
   }, [loadOverview]);
+
+  useAdminRefresh(loadOverview);
+
+  // Live updates: heartbeats patch the kiosk in place; new orders refresh totals (debounced)
+  useAdminSocket({
+    onMachineStatus: (payload) => {
+      if (!payload?.id) return;
+      setData((prev) =>
+        prev ? { ...prev, kiosks: prev.kiosks.map((k) => (k.id === payload.id ? mergeMachineStatus(k, payload) : k)) } : prev
+      );
+    },
+    onTransaction: () => {
+      if (reloadTimer.current) clearTimeout(reloadTimer.current);
+      reloadTimer.current = setTimeout(() => {
+        fetchAdminOverview()
+          .then((res) => {
+            if (res.success && res.overview) setData(res.overview);
+          })
+          .catch(() => {});
+      }, 1200);
+    },
+  });
+
+  // Header search: match a part, then a kiosk, else hand over to the Kiosks page
+  useAdminSearch((query) => {
+    const q = query.trim().toLowerCase();
+    if (!q || !data) return;
+    const kiosk = data.kiosks.find((k) => k.id === selectedKioskId) ?? data.kiosks[0];
+    const part = getKioskParts(kiosk).find(
+      (p) => p.name.toLowerCase().includes(q) || p.shortCode.toLowerCase() === q || p.key.toLowerCase().includes(q)
+    );
+    if (part) {
+      setSelectedPartKey(part.key);
+      return;
+    }
+    const match = data.kiosks.find((k) => k.id.toLowerCase().includes(q) || k.name.toLowerCase().includes(q));
+    if (match) {
+      setSelectedKioskId(match.id);
+      return;
+    }
+    navigate(`/admin/kiosks?q=${encodeURIComponent(query.trim())}`);
+  });
 
   if (loading && !data) {
     return (
-      <div className="flex h-72 items-center justify-center rounded-2xl border border-neutral-200 bg-white text-xs text-neutral-500">
+      <div className="flex h-72 items-center justify-center rounded-[24px] bg-white/70 text-xs text-neutral-500">
         Loading overview...
       </div>
     );
   }
+
+  const kiosks = data?.kiosks || [];
+  const kioskIndex = Math.max(0, kiosks.findIndex((k) => k.id === selectedKioskId));
+  const selectedKiosk = kiosks[kioskIndex] ?? null;
+  const needsAttention = getKioskParts(selectedKiosk).some((p) => p.healthPercent < 70);
+
+  const cycleKiosk = (dir: 1 | -1) => {
+    if (kiosks.length === 0) return;
+    const next = (kioskIndex + dir + kiosks.length) % kiosks.length;
+    setSelectedKioskId(kiosks[next].id);
+  };
+
+  const updateKiosk = (updated: AdminKiosk) =>
+    setData((prev) => (prev ? { ...prev, kiosks: prev.kiosks.map((k) => (k.id === updated.id ? { ...k, ...updated } : k)) } : prev));
 
   const totalUsers = data?.totalBuyers ?? 0;
   const totalOrders = data?.totalOrders ?? 0;
@@ -55,141 +147,90 @@ export const AdminOverviewPage: React.FC = () => {
   const pendingInquiries = data?.pendingInquiriesCount ?? 0;
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-neutral-950">
-            Overview
-          </h1>
-          <p className="mt-0.5 text-xs text-neutral-500">
-            Zamboanga City system overview: registered users, kiosk orders, and hardware fleet.
-          </p>
+    <div className="space-y-4">
+      {error && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-700">{error}</div>
+      )}
+
+      {/* Bento: hardware hero + matrix | activity chart + parts log + inspector */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,42fr)_minmax(0,58fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <ShoeCareStationStage
+            kiosk={selectedKiosk}
+            kioskIndex={kioskIndex}
+            kioskCount={kiosks.length}
+            onCycleKiosk={cycleKiosk}
+            selectedPartKey={selectedPartKey}
+            onSelectPart={setSelectedPartKey}
+          />
+          <HardwareHealthMatrix kiosk={selectedKiosk} selectedPartKey={selectedPartKey} onSelectPart={setSelectedPartKey} />
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={loadOverview}
-            className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-4 py-2 text-xs font-medium text-neutral-700 hover:border-neutral-950 transition"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          <Link
-            to="/admin/kiosks"
-            className="rounded-full bg-neutral-950 px-4 py-2 text-xs font-medium text-white hover:bg-neutral-800 transition shadow-2xs"
-          >
-            Manage Kiosks
-          </Link>
+        <div className="flex min-w-0 flex-col gap-4">
+          <HourlyActivityChart
+            buckets={data?.hourlyActivity?.length ? data.hourlyActivity : EMPTY_BUCKETS}
+            totalOrders={totalOrders}
+            totalRevenue={data?.totalRevenue ?? 0}
+            needsAttention={needsAttention}
+          />
+          <div className="grid flex-1 gap-4 lg:grid-cols-2">
+            <PartsHealthLogCard kiosk={selectedKiosk} selectedPartKey={selectedPartKey} onSelectPart={setSelectedPartKey} />
+            <ModulePortInspector kiosk={selectedKiosk} selectedPartKey={selectedPartKey} onKioskUpdated={updateKiosk} />
+          </div>
         </div>
       </div>
 
       {/* Customer Inquiries Banner if pending */}
       {Boolean(pendingInquiries > 0) && (
-        <div className="flex items-center justify-between rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-950">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[20px] border border-amber-200 bg-amber-50/90 p-4 text-xs text-amber-950">
           <div className="flex items-center gap-2.5">
-            <ShoppingBag className="h-4 w-4 text-amber-700 shrink-0" />
+            <ShoppingBag className="h-4 w-4 shrink-0 text-amber-700" />
             <span>
               You have <strong>{pendingInquiries} new customer order inquiries</strong> from Zamboanga City residents.
             </span>
           </div>
-          <Link
-            to="/admin/inquiries"
-            className="inline-flex items-center gap-1 font-semibold text-amber-900 hover:underline"
-          >
+          <Link to="/admin/inquiries" className="inline-flex items-center gap-1 font-semibold text-amber-900 hover:underline">
             Review Inquiries &rarr;
           </Link>
         </div>
       )}
 
-      {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-700">
-          {error}
-        </div>
-      )}
-
-      {/* Primary Metrics: Total Users and Total Kiosk Orders */}
+      {/* Primary Metrics */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {/* Total Users */}
-        <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-neutral-500">Total Users</span>
-            <Users className="h-4 w-4 text-neutral-400" />
+        {[
+          { label: 'Total Users', value: totalUsers, sub: 'Registered accounts', Icon: Users },
+          { label: 'Total Kiosk Orders', value: totalOrders, sub: 'Completed cleaning cycles', Icon: ShoppingBag },
+          { label: 'Kiosks', value: totalKiosks, sub: 'Zamboanga City machines', Icon: Cpu },
+          { label: 'Customer Inquiries', value: pendingInquiries, sub: 'Pending service requests', Icon: Mail },
+        ].map(({ label, value, sub, Icon }) => (
+          <div key={label} className="rounded-[24px] bg-white p-5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#6B7280]">{label}</span>
+              <Icon className="h-4 w-4 text-[#9CA3AF]" />
+            </div>
+            <p className="font-display mt-2 text-3xl font-semibold text-[#111827]">{value}</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">{sub}</p>
           </div>
-          <p className="font-display mt-2 text-3xl font-bold text-neutral-950">
-            {totalUsers}
-          </p>
-          <p className="mt-1 text-xs text-neutral-400">
-            Registered accounts
-          </p>
-        </div>
-
-        {/* Total Kiosk Orders */}
-        <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-neutral-500">Total Kiosk Orders</span>
-            <ShoppingBag className="h-4 w-4 text-neutral-400" />
-          </div>
-          <p className="font-display mt-2 text-3xl font-bold text-neutral-950">
-            {totalOrders}
-          </p>
-          <p className="mt-1 text-xs text-neutral-400">
-            Completed cleaning cycles
-          </p>
-        </div>
-
-        {/* Kiosks */}
-        <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-neutral-500">Kiosks</span>
-            <Cpu className="h-4 w-4 text-neutral-400" />
-          </div>
-          <p className="font-display mt-2 text-3xl font-bold text-neutral-950">
-            {totalKiosks}
-          </p>
-          <p className="mt-1 text-xs text-neutral-400">
-            Zamboanga City machines
-          </p>
-        </div>
-
-        {/* Customer Inquiries */}
-        <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-neutral-500">Customer Inquiries</span>
-            <Mail className="h-4 w-4 text-neutral-400" />
-          </div>
-          <p className="font-display mt-2 text-3xl font-bold text-neutral-950">
-            {pendingInquiries}
-          </p>
-          <p className="mt-1 text-xs text-neutral-400">
-            Pending service requests
-          </p>
-        </div>
+        ))}
       </div>
 
-      {/* Interactive Zamboanga Map (Full Width) */}
-      <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xs">
+      {/* Interactive Zamboanga Map (Full Width) — selecting a pin also drives the bento above */}
+      <div className="rounded-[24px] bg-white p-5">
         <div className="mb-3 flex items-center justify-between">
           <div>
-            <h2 className="font-display text-base font-bold text-neutral-950">
-              Zamboanga City Kiosks
-            </h2>
-            <p className="text-[11px] text-neutral-400">
-              GPS locations across malls and commercial centers
+            <h2 className="font-display text-base font-semibold text-[#111827]">Zamboanga City Kiosks</h2>
+            <p className="text-[11px] text-[#9CA3AF]">
+              GPS locations across malls and commercial centers · select a pin to inspect its hardware
             </p>
           </div>
-          <Link
-            to="/admin/kiosks"
-            className="inline-flex items-center gap-1 text-xs font-medium text-neutral-600 hover:text-neutral-950"
-          >
+          <Link to="/admin/kiosks" className="inline-flex items-center gap-1 text-xs font-medium text-[#4B5563] hover:text-[#111827]">
             View all
             <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
         </div>
 
         <KioskMap
-          kiosks={(data?.kiosks || []).map((k) => ({
+          kiosks={kiosks.map((k) => ({
             ...k,
             ownerName: k.owner ? k.owner.fullName : 'Unassigned',
           }))}

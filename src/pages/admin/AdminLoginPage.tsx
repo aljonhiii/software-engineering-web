@@ -136,11 +136,11 @@ export const AdminLoginPage: React.FC = () => {
 
       {/* Right Photography Column */}
       <div className="hidden lg:block lg:col-span-6 p-4">
-        <div className="relative h-full w-full overflow-hidden rounded-3xl bg-neutral-100">
+        <div className="relative h-full w-full overflow-hidden rounded-3xl bg-[#ECEEEF]">
           <img
-            src="https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&w=1400&q=85"
-            alt="KixCleen Footwear Care"
-            className="h-full w-full object-cover"
+            src="/machine/shoe-care-station-hero.png"
+            alt="KixCleen Shoe Care Station"
+            className="h-full w-full object-contain p-10"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/60 via-transparent to-transparent" />
           <div className="absolute right-8 bottom-8 left-8 text-white">
