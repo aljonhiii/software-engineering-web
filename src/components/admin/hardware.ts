@@ -120,19 +120,19 @@ export interface PartCameraTarget {
  * so they hold for both the exterior and the cutaway image.
  */
 export const PART_CAMERA_TARGETS: Record<string, PartCameraTarget> = {
-  disinfectantReservoir: { xPct: 34.0, yPct: 67.0, zoomScale: 2.35, preferredView: 'internal' },
-  deodorizerReservoir: { xPct: 41.1, yPct: 68.0, zoomScale: 2.35, preferredView: 'internal' },
-  disinfectantPump: { xPct: 31.4, yPct: 76.7, zoomScale: 2.6, preferredView: 'internal' },
-  deodorizerPump: { xPct: 38.4, yPct: 77.5, zoomScale: 2.6, preferredView: 'internal' },
-  mistNozzles: { xPct: 36.8, yPct: 22.1, zoomScale: 2.5, preferredView: 'internal' },
-  dcFan: { xPct: 50.1, yPct: 80.6, zoomScale: 2.45, preferredView: 'internal' },
-  heatingElement: { xPct: 53.7, yPct: 67.5, zoomScale: 2.55, preferredView: 'internal' },
-  esp32: { xPct: 67.9, yPct: 65.7, zoomScale: 2.65, preferredView: 'internal' },
-  relayModule: { xPct: 68.3, yPct: 71.7, zoomScale: 2.6, preferredView: 'internal' },
-  powerSupply: { xPct: 67.2, yPct: 80.9, zoomScale: 2.45, preferredView: 'internal' },
-  doorLock: { xPct: 50.7, yPct: 44.9, zoomScale: 2.6, preferredView: 'exterior' },
-  coinAcceptor: { xPct: 61.8, yPct: 49.8, zoomScale: 2.5, preferredView: 'exterior' },
-  qrScanner: { xPct: 61.9, yPct: 39.8, zoomScale: 2.5, preferredView: 'exterior' },
+  disinfectantReservoir: { xPct: 33.7, yPct: 70.5, zoomScale: 2.35, preferredView: 'internal' },
+  deodorizerReservoir: { xPct: 42.9, yPct: 70.1, zoomScale: 2.35, preferredView: 'internal' },
+  disinfectantPump: { xPct: 31.8, yPct: 82.5, zoomScale: 2.6, preferredView: 'internal' },
+  deodorizerPump: { xPct: 41.2, yPct: 82.0, zoomScale: 2.6, preferredView: 'internal' },
+  mistNozzles: { xPct: 40.3, yPct: 18.9, zoomScale: 2.5, preferredView: 'internal' },
+  dcFan: { xPct: 54.3, yPct: 82.5, zoomScale: 2.45, preferredView: 'internal' },
+  heatingElement: { xPct: 52.5, yPct: 69.0, zoomScale: 2.55, preferredView: 'internal' },
+  esp32: { xPct: 65.4, yPct: 64.0, zoomScale: 2.65, preferredView: 'internal' },
+  relayModule: { xPct: 65.4, yPct: 71.5, zoomScale: 2.6, preferredView: 'internal' },
+  powerSupply: { xPct: 66.3, yPct: 80.1, zoomScale: 2.45, preferredView: 'internal' },
+  doorLock: { xPct: 57.0, yPct: 38.3, zoomScale: 2.6, preferredView: 'exterior' },
+  coinAcceptor: { xPct: 70.1, yPct: 48.3, zoomScale: 2.5, preferredView: 'exterior' },
+  qrScanner: { xPct: 70.1, yPct: 36.1, zoomScale: 2.5, preferredView: 'exterior' },
 };
 
 /** Parts that get a hotspot pin on the full-machine view (all 13 are zoomable). */
