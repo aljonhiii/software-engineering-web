@@ -102,21 +102,51 @@ export function getOverallHealth(kiosk: AdminKiosk | null | undefined): number {
   return parts.length ? Math.round(parts.reduce((s, p) => s + p.healthPercent, 0) / parts.length) : 0;
 }
 
+export type StageView = 'exterior' | 'internal';
+
+export interface PartCameraTarget {
+  /** Focal point in % of the render box (0-100) */
+  xPct: number;
+  yPct: number;
+  /** 2.15-2.65: close enough to read the part, wide enough to keep context */
+  zoomScale: number;
+  /** Layer that shows the part (internal parts are only visible in the cutaway) */
+  preferredView: StageView;
+}
+
 /**
- * Hotspot pins on the rendered Shoe Care Station image, in % of the image box.
- * Positions come from projecting each part of the 3D prototype with the render camera,
- * so the exterior and cutaway renders share them.
+ * Camera targets for all 13 parts on /machine/*.png (1400 x 1640).
+ * Coordinates come from projecting each part of the 3D prototype with the render camera,
+ * so they hold for both the exterior and the cutaway image.
  */
-export const STAGE_HOTSPOTS: { key: string; x: number; y: number; label: string }[] = [
-  { key: 'mistNozzles', x: 36.8, y: 22.1, label: 'Mist nozzles' },
-  { key: 'qrScanner', x: 61.9, y: 39.8, label: 'QR scanner' },
-  { key: 'coinAcceptor', x: 61.8, y: 49.8, label: 'Coin acceptor' },
-  { key: 'esp32', x: 68.2, y: 64.9, label: 'ESP32' },
-  { key: 'disinfectantReservoir', x: 34.3, y: 66.2, label: 'Disinfectant tank' },
-  { key: 'deodorizerReservoir', x: 41.1, y: 66.8, label: 'Deodorizer tank' },
-  { key: 'heatingElement', x: 53.1, y: 67.8, label: 'Heater' },
-  { key: 'dcFan', x: 50.1, y: 80.6, label: 'Drying fan' },
-];
+export const PART_CAMERA_TARGETS: Record<string, PartCameraTarget> = {
+  disinfectantReservoir: { xPct: 34.0, yPct: 67.0, zoomScale: 2.35, preferredView: 'internal' },
+  deodorizerReservoir: { xPct: 41.1, yPct: 68.0, zoomScale: 2.35, preferredView: 'internal' },
+  disinfectantPump: { xPct: 31.4, yPct: 76.7, zoomScale: 2.6, preferredView: 'internal' },
+  deodorizerPump: { xPct: 38.4, yPct: 77.5, zoomScale: 2.6, preferredView: 'internal' },
+  mistNozzles: { xPct: 36.8, yPct: 22.1, zoomScale: 2.5, preferredView: 'internal' },
+  dcFan: { xPct: 50.1, yPct: 80.6, zoomScale: 2.45, preferredView: 'internal' },
+  heatingElement: { xPct: 53.7, yPct: 67.5, zoomScale: 2.55, preferredView: 'internal' },
+  esp32: { xPct: 67.9, yPct: 65.7, zoomScale: 2.65, preferredView: 'internal' },
+  relayModule: { xPct: 68.3, yPct: 71.7, zoomScale: 2.6, preferredView: 'internal' },
+  powerSupply: { xPct: 67.2, yPct: 80.9, zoomScale: 2.45, preferredView: 'internal' },
+  doorLock: { xPct: 50.7, yPct: 44.9, zoomScale: 2.6, preferredView: 'exterior' },
+  coinAcceptor: { xPct: 61.8, yPct: 49.8, zoomScale: 2.5, preferredView: 'exterior' },
+  qrScanner: { xPct: 61.9, yPct: 39.8, zoomScale: 2.5, preferredView: 'exterior' },
+};
+
+/** Parts that get a hotspot pin on the full-machine view (all 13 are zoomable). */
+export const STAGE_HOTSPOT_KEYS = [
+  'mistNozzles',
+  'qrScanner',
+  'coinAcceptor',
+  'doorLock',
+  'esp32',
+  'disinfectantReservoir',
+  'deodorizerReservoir',
+  'heatingElement',
+  'dcFan',
+] as const;
 
 /** The 4 approved shoe types, used when the backend is unreachable. */
 export const DEFAULT_SHOE_TYPES: ShoeType[] = [

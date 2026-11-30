@@ -45,6 +45,8 @@ export const AdminOverviewPage: React.FC = () => {
   const [data, setData] = useState<AdminOverviewData | null>(null);
   const [selectedKioskId, setSelectedKioskId] = useState<string | null>(null);
   const [selectedPartKey, setSelectedPartKey] = useState<string | null>('disinfectantReservoir');
+  // Part the machine stage is zoomed into (null = full machine)
+  const [focusedPartKey, setFocusedPartKey] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -79,6 +81,20 @@ export const AdminOverviewPage: React.FC = () => {
 
   useAdminRefresh(loadOverview);
 
+  /** Pin, matrix column or log row: select + zoom; the same part again zooms back out. */
+  const handlePartClick = useCallback((key: string) => {
+    setSelectedPartKey(key);
+    setFocusedPartKey((current) => (current === key ? null : key));
+  }, []);
+
+  const resetZoom = useCallback(() => setFocusedPartKey(null), []);
+
+  /** Switching kiosks (selector, map or search) always returns to the full machine. */
+  const selectKiosk = useCallback((id: string) => {
+    setSelectedKioskId(id);
+    setFocusedPartKey(null);
+  }, []);
+
   // Live updates: heartbeats patch the kiosk in place; new orders refresh totals (debounced)
   useAdminSocket({
     onMachineStatus: (payload) => {
@@ -109,11 +125,12 @@ export const AdminOverviewPage: React.FC = () => {
     );
     if (part) {
       setSelectedPartKey(part.key);
+      setFocusedPartKey(part.key);
       return;
     }
     const match = data.kiosks.find((k) => k.id.toLowerCase().includes(q) || k.name.toLowerCase().includes(q));
     if (match) {
-      setSelectedKioskId(match.id);
+      selectKiosk(match.id);
       return;
     }
     navigate(`/admin/kiosks?q=${encodeURIComponent(query.trim())}`);
@@ -128,15 +145,8 @@ export const AdminOverviewPage: React.FC = () => {
   }
 
   const kiosks = data?.kiosks || [];
-  const kioskIndex = Math.max(0, kiosks.findIndex((k) => k.id === selectedKioskId));
-  const selectedKiosk = kiosks[kioskIndex] ?? null;
+  const selectedKiosk = kiosks.find((k) => k.id === selectedKioskId) ?? kiosks[0] ?? null;
   const needsAttention = getKioskParts(selectedKiosk).some((p) => p.healthPercent < 70);
-
-  const cycleKiosk = (dir: 1 | -1) => {
-    if (kiosks.length === 0) return;
-    const next = (kioskIndex + dir + kiosks.length) % kiosks.length;
-    setSelectedKioskId(kiosks[next].id);
-  };
 
   const updateKiosk = (updated: AdminKiosk) =>
     setData((prev) => (prev ? { ...prev, kiosks: prev.kiosks.map((k) => (k.id === updated.id ? { ...k, ...updated } : k)) } : prev));
@@ -156,14 +166,15 @@ export const AdminOverviewPage: React.FC = () => {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,42fr)_minmax(0,58fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <ShoeCareStationStage
+            kiosks={kiosks}
             kiosk={selectedKiosk}
-            kioskIndex={kioskIndex}
-            kioskCount={kiosks.length}
-            onCycleKiosk={cycleKiosk}
+            onSelectKiosk={selectKiosk}
             selectedPartKey={selectedPartKey}
-            onSelectPart={setSelectedPartKey}
+            focusedPartKey={focusedPartKey}
+            onPartClick={handlePartClick}
+            onResetZoom={resetZoom}
           />
-          <HardwareHealthMatrix kiosk={selectedKiosk} selectedPartKey={selectedPartKey} onSelectPart={setSelectedPartKey} />
+          <HardwareHealthMatrix kiosk={selectedKiosk} selectedPartKey={selectedPartKey} onSelectPart={handlePartClick} />
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
@@ -174,7 +185,7 @@ export const AdminOverviewPage: React.FC = () => {
             needsAttention={needsAttention}
           />
           <div className="grid flex-1 gap-4 lg:grid-cols-2">
-            <PartsHealthLogCard kiosk={selectedKiosk} selectedPartKey={selectedPartKey} onSelectPart={setSelectedPartKey} />
+            <PartsHealthLogCard kiosk={selectedKiosk} selectedPartKey={selectedPartKey} onSelectPart={handlePartClick} />
             <ModulePortInspector kiosk={selectedKiosk} selectedPartKey={selectedPartKey} onKioskUpdated={updateKiosk} />
           </div>
         </div>
@@ -235,7 +246,7 @@ export const AdminOverviewPage: React.FC = () => {
             ownerName: k.owner ? k.owner.fullName : 'Unassigned',
           }))}
           selectedKioskId={selectedKioskId}
-          onSelectKiosk={(item) => setSelectedKioskId(item.id)}
+          onSelectKiosk={(item) => selectKiosk(item.id)}
           heightClass="h-[480px]"
         />
       </div>
