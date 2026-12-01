@@ -164,6 +164,33 @@ export interface AdminBuyer {
   updatedAt: string;
 }
 
+/** A Web Admin portal login (role 'superadmin'). fullName is firstName + middleName + lastName. */
+export interface AdminSuperAdmin {
+  id: string;
+  firstName: string;
+  middleName: string;
+  lastName: string;
+  fullName: string;
+  username: string;
+  email: string;
+  phone: string;
+  isActive: boolean;
+  accountStatus: 'active' | 'deactivated';
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface AdminSuperAdminPayload {
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  email: string;
+  username?: string;
+  phone?: string;
+  /** Required when creating; leave out on edit to keep the current password. */
+  password?: string;
+}
+
 export interface KioskAssignmentRecord {
   id: number;
   kioskId: string;

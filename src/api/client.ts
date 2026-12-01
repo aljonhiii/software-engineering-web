@@ -9,6 +9,8 @@ import {
   CustomerInquiry,
   ShoeType,
   ShoeTypePayload,
+  AdminSuperAdmin,
+  AdminSuperAdminPayload,
 } from '../types';
 
 /**
@@ -667,5 +669,66 @@ export async function updateAdminKioskPartsHealth(
   return apiRequest(`/admin/kiosks/${encodeURIComponent(kioskId)}/parts-health`, {
     method: 'PATCH',
     body: JSON.stringify({ partsHealth }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Super Admin accounts (Web Admin portal logins)
+// ---------------------------------------------------------------------------
+
+export async function fetchAdminSuperAdmins(): Promise<{
+  success: boolean;
+  count: number;
+  superAdmins: AdminSuperAdmin[];
+}> {
+  return apiRequest('/admin/superadmins');
+}
+
+export async function createAdminSuperAdmin(payload: AdminSuperAdminPayload): Promise<{
+  success: boolean;
+  message: string;
+  superAdmin: AdminSuperAdmin;
+}> {
+  return apiRequest('/admin/superadmins', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAdminSuperAdmin(
+  id: string,
+  payload: Partial<AdminSuperAdminPayload> & { fullName?: string }
+): Promise<{
+  success: boolean;
+  message: string;
+  superAdmin: AdminSuperAdmin;
+}> {
+  return apiRequest(`/admin/superadmins/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function toggleAdminSuperAdminStatus(
+  id: string,
+  isActive: boolean
+): Promise<{
+  success: boolean;
+  message: string;
+  superAdmin: AdminSuperAdmin;
+}> {
+  return apiRequest(`/admin/superadmins/${encodeURIComponent(id)}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ isActive }),
+  });
+}
+
+export async function deleteAdminSuperAdmin(id: string): Promise<{
+  success: boolean;
+  message: string;
+  deletedId?: string;
+}> {
+  return apiRequest(`/admin/superadmins/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
   });
 }

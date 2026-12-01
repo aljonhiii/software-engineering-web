@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Search, X, Monitor, Download, Play, QrCode, Mail, Trash2, Layers, Cpu, Check } from 'lucide-react';
+import { Plus, Minus, Search, X, Monitor, Download, Play, QrCode, Mail, Trash2, Layers, Cpu, Check } from 'lucide-react';
 import {
   fetchAdminBuyers,
   fetchAdminKiosks,
@@ -17,6 +17,37 @@ import { StatusBadge } from '../../components/common/StatusBadge';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { TabletQrModal } from '../../components/common/TabletQrModal';
 import { useAdminRefresh, useAdminSearch } from '../../hooks/useAdminShell';
+
+/** One dedicated kiosk row in the Add Buyer form. */
+interface DedicatedKioskDraft {
+  id: string;
+  name: string;
+  city: string;
+  address: string;
+}
+
+const MIN_DEDICATED_KIOSKS = 1;
+const MAX_DEDICATED_KIOSKS = 20;
+const DEFAULT_KIOSK_COUNT = 2;
+
+const emptyDedicatedKiosk = (): DedicatedKioskDraft => ({
+  id: '',
+  name: '',
+  city: 'Zamboanga City',
+  address: '',
+});
+
+function clampKioskCount(value: number): number {
+  if (!Number.isFinite(value)) return MIN_DEDICATED_KIOSKS;
+  return Math.min(MAX_DEDICATED_KIOSKS, Math.max(MIN_DEDICATED_KIOSKS, Math.floor(value)));
+}
+
+/** Grow or shrink the rows to `count`, keeping the values already typed in existing rows. */
+function resizeDedicatedKiosks(prev: DedicatedKioskDraft[], count: number): DedicatedKioskDraft[] {
+  if (prev.length === count) return prev;
+  if (prev.length > count) return prev.slice(0, count);
+  return [...prev, ...Array.from({ length: count - prev.length }, emptyDedicatedKiosk)];
+}
 
 export const BuyerManagementPage: React.FC = () => {
   const [buyers, setBuyers] = useState<AdminBuyer[]>([]);
@@ -49,17 +80,40 @@ export const BuyerManagementPage: React.FC = () => {
   const [companyName, setCompanyName] = useState<string>('');
   const [selectedKioskIds, setSelectedKioskIds] = useState<string[]>([]);
   
-  // Dedicated Kiosk Provisioning (supports 1, 2, or more kiosks)
+  // Dedicated Kiosk Provisioning: any number of kiosks (1 to MAX_DEDICATED_KIOSKS)
   const [createDedicatedKiosk, setCreateDedicatedKiosk] = useState<boolean>(true);
-  const [kioskCount, setKioskCount] = useState<number>(2); // Default to 2 for multi-kiosk owners
-  const [dedicatedKioskId, setDedicatedKioskId] = useState<string>('');
-  const [dedicatedKioskName, setDedicatedKioskName] = useState<string>('');
-  const [dedicatedKioskCity, setDedicatedKioskCity] = useState<string>('Zamboanga City');
-  const [dedicatedKioskAddress, setDedicatedKioskAddress] = useState<string>('');
-  const [dedicatedKiosk2Id, setDedicatedKiosk2Id] = useState<string>('');
-  const [dedicatedKiosk2Name, setDedicatedKiosk2Name] = useState<string>('');
-  const [dedicatedKiosk2City, setDedicatedKiosk2City] = useState<string>('Zamboanga City');
-  const [dedicatedKiosk2Address, setDedicatedKiosk2Address] = useState<string>('');
+  const [kioskCount, setKioskCount] = useState<number>(DEFAULT_KIOSK_COUNT);
+  // Raw text of the count input, so the field can be cleared while typing a new number.
+  const [kioskCountInput, setKioskCountInput] = useState<string>(String(DEFAULT_KIOSK_COUNT));
+  const [dedicatedKiosks, setDedicatedKiosks] = useState<DedicatedKioskDraft[]>(() =>
+    resizeDedicatedKiosks([], DEFAULT_KIOSK_COUNT)
+  );
+
+  /** Change how many kiosks to provision, keeping whatever was typed for existing rows. */
+  const applyKioskCount = (next: number) => {
+    const count = clampKioskCount(next);
+    setKioskCount(count);
+    setKioskCountInput(String(count));
+    setDedicatedKiosks((prev) => resizeDedicatedKiosks(prev, count));
+  };
+
+  const handleKioskCountInput = (raw: string) => {
+    const digits = raw.replace(/[^0-9]/g, '').slice(0, 3);
+    setKioskCountInput(digits);
+    if (digits !== '') applyKioskCount(Number(digits));
+  };
+
+  const updateDedicatedKiosk = (index: number, field: keyof DedicatedKioskDraft, value: string) => {
+    setDedicatedKiosks((prev) => prev.map((k, i) => (i === index ? { ...k, [field]: value } : k)));
+  };
+
+  const removeDedicatedKiosk = (index: number) => {
+    if (dedicatedKiosks.length <= MIN_DEDICATED_KIOSKS) return;
+    const next = dedicatedKiosks.filter((_, i) => i !== index);
+    setDedicatedKiosks(next);
+    setKioskCount(next.length);
+    setKioskCountInput(String(next.length));
+  };
 
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -120,15 +174,9 @@ export const BuyerManagementPage: React.FC = () => {
     setCompanyName('');
     setSelectedKioskIds([]);
     setCreateDedicatedKiosk(true);
-    setKioskCount(2); // Default to 2 for multi-kiosk distribution
-    setDedicatedKioskId('');
-    setDedicatedKioskName('');
-    setDedicatedKioskCity('Zamboanga City');
-    setDedicatedKioskAddress('');
-    setDedicatedKiosk2Id('');
-    setDedicatedKiosk2Name('');
-    setDedicatedKiosk2City('Zamboanga City');
-    setDedicatedKiosk2Address('');
+    setKioskCount(DEFAULT_KIOSK_COUNT);
+    setKioskCountInput(String(DEFAULT_KIOSK_COUNT));
+    setDedicatedKiosks(resizeDedicatedKiosks([], DEFAULT_KIOSK_COUNT));
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -237,23 +285,15 @@ export const BuyerManagementPage: React.FC = () => {
         setIsModalOpen(false);
         await loadData();
       } else {
-        const dedicatedList = [];
-        if (createDedicatedKiosk) {
-          dedicatedList.push({
-            id: dedicatedKioskId.trim() || undefined,
-            name: dedicatedKioskName.trim() || undefined,
-            city: dedicatedKioskCity.trim() || undefined,
-            address: dedicatedKioskAddress.trim() || undefined,
-          });
-          if (kioskCount >= 2) {
-            dedicatedList.push({
-              id: dedicatedKiosk2Id.trim() || undefined,
-              name: dedicatedKiosk2Name.trim() || undefined,
-              city: dedicatedKiosk2City.trim() || undefined,
-              address: dedicatedKiosk2Address.trim() || undefined,
-            });
-          }
-        }
+        // Blank fields fall back to the backend defaults (KIOSK-<USERNAME>-0N, "<Owner> — Station N").
+        const dedicatedList = createDedicatedKiosk
+          ? dedicatedKiosks.map((k) => ({
+              id: k.id.trim().toUpperCase() || undefined,
+              name: k.name.trim() || undefined,
+              city: k.city.trim() || undefined,
+              address: k.address.trim() || undefined,
+            }))
+          : [];
 
         const res = await createAdminBuyer({
           fullName: fullName.trim(),
@@ -263,12 +303,10 @@ export const BuyerManagementPage: React.FC = () => {
           companyName: companyName.trim(),
           kioskIds: selectedKioskIds,
           createDedicatedKiosk,
-          kioskCount,
-          dedicatedKiosks: dedicatedList,
-          dedicatedKioskId: dedicatedKioskId.trim() || undefined,
-          dedicatedKioskName: dedicatedKioskName.trim() || undefined,
-          dedicatedKioskCity: dedicatedKioskCity.trim() || undefined,
-          dedicatedKioskAddress: dedicatedKioskAddress.trim() || undefined,
+          // Only sent when provisioning, so an unchecked box never creates kiosks.
+          ...(createDedicatedKiosk
+            ? { kioskCount: dedicatedList.length, dedicatedKiosks: dedicatedList }
+            : {}),
         });
         setIsModalOpen(false);
         await loadData();
@@ -853,166 +891,143 @@ export const BuyerManagementPage: React.FC = () => {
 
                   {createDedicatedKiosk && (
                     <div className="mt-2 space-y-3 border-t border-neutral-200/80 pt-3">
-                      {/* Quantity pill selector: 1, 2, or 3 kiosks */}
+                      {/* Kiosk count: type any number or use the stepper */}
                       <div>
-                        <label className="block text-[11px] font-medium text-neutral-700 mb-1.5">
+                        <label
+                          htmlFor="kiosk-count"
+                          className="block text-[11px] font-medium text-neutral-700 mb-1.5"
+                        >
                           Number of Kiosks to Distribute
                         </label>
-                        <div className="flex flex-wrap items-center gap-2">
-                          {[1, 2, 3].map((num) => (
+                        <div className="flex flex-wrap items-center gap-3">
+                          <div className="inline-flex items-center overflow-hidden rounded-full border border-neutral-200 bg-white">
                             <button
-                              key={num}
                               type="button"
-                              onClick={() => setKioskCount(num)}
-                              className={`rounded-full px-3.5 py-1 text-xs font-semibold transition ${
-                                kioskCount === num
-                                  ? 'bg-neutral-950 text-white'
-                                  : 'border border-neutral-200 bg-white text-neutral-700 hover:border-neutral-400'
-                              }`}
+                              onClick={() => applyKioskCount(kioskCount - 1)}
+                              disabled={kioskCount <= MIN_DEDICATED_KIOSKS}
+                              aria-label="Fewer kiosks"
+                              className="flex h-8 w-8 items-center justify-center text-neutral-700 transition hover:bg-neutral-100 disabled:cursor-not-allowed disabled:text-neutral-300"
                             >
-                              {num === 1 ? '1 Kiosk' : `${num} Kiosks (Fleet)`}
+                              <Minus className="h-3.5 w-3.5" />
                             </button>
-                          ))}
+                            <input
+                              id="kiosk-count"
+                              type="text"
+                              inputMode="numeric"
+                              value={kioskCountInput}
+                              onChange={(e) => handleKioskCountInput(e.target.value)}
+                              onBlur={() => applyKioskCount(Number(kioskCountInput) || MIN_DEDICATED_KIOSKS)}
+                              className="h-8 w-12 border-x border-neutral-200 bg-white text-center text-sm font-semibold text-neutral-950 outline-none focus:bg-neutral-50"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => applyKioskCount(kioskCount + 1)}
+                              disabled={kioskCount >= MAX_DEDICATED_KIOSKS}
+                              aria-label="More kiosks"
+                              className="flex h-8 w-8 items-center justify-center text-neutral-700 transition hover:bg-neutral-100 disabled:cursor-not-allowed disabled:text-neutral-300"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <p className="text-[11px] text-neutral-500">
+                            {kioskCount === 1 ? '1 kiosk' : `${kioskCount} kiosks (fleet)`} · max{' '}
+                            {MAX_DEDICATED_KIOSKS}. The owner sets each location in the mobile app.
+                          </p>
                         </div>
                       </div>
 
-                      {/* Kiosk #1 Details */}
-                      <div className="rounded-lg border border-neutral-200 bg-white p-3 space-y-2">
-                        <div className="flex items-center gap-1.5">
-                          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-neutral-950 text-[9px] font-bold text-white">
-                            1
-                          </span>
-                          <span className="text-[11px] font-semibold text-neutral-900">
-                            Kiosk #1 {kioskCount > 1 ? '(Primary Station)' : ''}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          <div>
-                            <label className="block text-[11px] font-medium text-neutral-600">
-                              Kiosk ID (auto if empty)
-                            </label>
-                            <input
-                              type="text"
-                              value={dedicatedKioskId}
-                              onChange={(e) => setDedicatedKioskId(e.target.value)}
-                              placeholder={
-                                username || fullName
-                                  ? `KIOSK-${(username || fullName).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 8)}-01`
-                                  : 'KIOSK-OWNER-01'
-                              }
-                              className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 font-mono text-xs uppercase"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-medium text-neutral-600">
-                              Display Name
-                            </label>
-                            <input
-                              type="text"
-                              value={dedicatedKioskName}
-                              onChange={(e) => setDedicatedKioskName(e.target.value)}
-                              placeholder={fullName ? `${fullName} — Station 1` : 'Station 1'}
-                              className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
-                            />
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          <div>
-                            <label className="block text-[11px] font-medium text-neutral-600">
-                              City
-                            </label>
-                            <input
-                              type="text"
-                              value={dedicatedKioskCity}
-                              onChange={(e) => setDedicatedKioskCity(e.target.value)}
-                              placeholder="Zamboanga City"
-                              className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-medium text-neutral-600">
-                              Address / Branch
-                            </label>
-                            <input
-                              type="text"
-                              value={dedicatedKioskAddress}
-                              onChange={(e) => setDedicatedKioskAddress(e.target.value)}
-                              placeholder="Branch 1 Terminal"
-                              className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
-                            />
-                          </div>
-                        </div>
+                      {/* One card per kiosk, Kiosk #1 to Kiosk #N */}
+                      <div className="max-h-[22rem] space-y-2 overflow-y-auto overscroll-contain pr-1">
+                        {dedicatedKiosks.map((kioskItem, index) => {
+                          const suffix = String(index + 1).padStart(2, '0');
+                          const idBase = (username || fullName)
+                            .replace(/[^a-zA-Z0-9]/g, '')
+                            .toUpperCase()
+                            .slice(0, 12);
+                          return (
+                            <div
+                              key={index}
+                              className="rounded-lg border border-neutral-200 bg-white p-3 space-y-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-neutral-950 px-1 text-[9px] font-bold text-white">
+                                    {index + 1}
+                                  </span>
+                                  <span className="text-[11px] font-semibold text-neutral-900">
+                                    Kiosk #{index + 1}
+                                    {index === 0 && dedicatedKiosks.length > 1 ? ' (Primary Station)' : ''}
+                                  </span>
+                                </div>
+                                {dedicatedKiosks.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => removeDedicatedKiosk(index)}
+                                    aria-label={`Remove kiosk #${index + 1}`}
+                                    className="rounded-full p-1 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-900"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                <div>
+                                  <label className="block text-[11px] font-medium text-neutral-600">
+                                    Kiosk ID (auto if empty)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={kioskItem.id}
+                                    onChange={(e) => updateDedicatedKiosk(index, 'id', e.target.value)}
+                                    placeholder={idBase ? `KIOSK-${idBase}-${suffix}` : `KIOSK-OWNER-${suffix}`}
+                                    className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 font-mono text-xs uppercase"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-medium text-neutral-600">
+                                    Display Name
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={kioskItem.name}
+                                    onChange={(e) => updateDedicatedKiosk(index, 'name', e.target.value)}
+                                    placeholder={
+                                      fullName ? `${fullName} — Station ${index + 1}` : `Station ${index + 1}`
+                                    }
+                                    className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
+                                  />
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                <div>
+                                  <label className="block text-[11px] font-medium text-neutral-600">
+                                    City
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={kioskItem.city}
+                                    onChange={(e) => updateDedicatedKiosk(index, 'city', e.target.value)}
+                                    placeholder="Zamboanga City"
+                                    className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-medium text-neutral-600">
+                                    Address / Branch
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={kioskItem.address}
+                                    onChange={(e) => updateDedicatedKiosk(index, 'address', e.target.value)}
+                                    placeholder={`Branch ${index + 1} Terminal`}
+                                    className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-
-                      {/* Kiosk #2 Details (when kioskCount >= 2) */}
-                      {kioskCount >= 2 && (
-                        <div className="rounded-lg border border-sky-200 bg-sky-50/40 p-3 space-y-2">
-                          <div className="flex items-center gap-1.5">
-                            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-sky-600 text-[9px] font-bold text-white">
-                              2
-                            </span>
-                            <span className="text-[11px] font-semibold text-sky-950">
-                              Kiosk #2 (Secondary Station)
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            <div>
-                              <label className="block text-[11px] font-medium text-neutral-600">
-                                Kiosk ID (auto if empty)
-                              </label>
-                              <input
-                                type="text"
-                                value={dedicatedKiosk2Id}
-                                onChange={(e) => setDedicatedKiosk2Id(e.target.value)}
-                                placeholder={
-                                  username || fullName
-                                    ? `KIOSK-${(username || fullName).replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 8)}-02`
-                                    : 'KIOSK-OWNER-02'
-                                }
-                                className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 font-mono text-xs uppercase"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-medium text-neutral-600">
-                                Display Name
-                              </label>
-                              <input
-                                type="text"
-                                value={dedicatedKiosk2Name}
-                                onChange={(e) => setDedicatedKiosk2Name(e.target.value)}
-                                placeholder={fullName ? `${fullName} — Station 2` : 'Station 2'}
-                                className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
-                              />
-                            </div>
-                          </div>
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            <div>
-                              <label className="block text-[11px] font-medium text-neutral-600">
-                                City
-                              </label>
-                              <input
-                                type="text"
-                                value={dedicatedKiosk2City}
-                                onChange={(e) => setDedicatedKiosk2City(e.target.value)}
-                                placeholder="Zamboanga City"
-                                className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-medium text-neutral-600">
-                                Address / Branch
-                              </label>
-                              <input
-                                type="text"
-                                value={dedicatedKiosk2Address}
-                                onChange={(e) => setDedicatedKiosk2Address(e.target.value)}
-                                placeholder="Branch 2 Terminal"
-                                className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      )}
 
                       {/* Assign from existing unassigned kiosks */}
                       {kiosks.length > 0 && (

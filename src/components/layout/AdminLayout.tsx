@@ -6,6 +6,7 @@ import {
   Footprints,
   Users,
   MessageSquare,
+  ShieldCheck,
   LogOut,
   Search,
   Flag,
@@ -24,6 +25,7 @@ const NAV_ITEMS = [
   { to: '/admin/shoe-types', end: false, label: 'Shoe Types', title: 'Shoe Types', icon: Footprints },
   { to: '/admin/buyers', end: false, label: 'Buyers', title: 'Buyers', icon: Users },
   { to: '/admin/inquiries', end: false, label: 'Orders & Inquiries', title: 'Orders & Inquiries', icon: MessageSquare },
+  { to: '/admin/superadmins', end: false, label: 'Super Admins', title: 'Super Admins', icon: ShieldCheck },
 ];
 
 export const AdminLayout: React.FC = () => {
@@ -96,7 +98,7 @@ export const AdminLayout: React.FC = () => {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = query.trim();
-    if (['/admin', '/admin/kiosks', '/admin/buyers'].includes(path)) {
+    if (['/admin', '/admin/kiosks', '/admin/buyers', '/admin/superadmins'].includes(path)) {
       window.dispatchEvent(new CustomEvent(ADMIN_SEARCH_EVENT, { detail: { query: q } }));
     } else {
       navigate(q ? `/admin/kiosks?q=${encodeURIComponent(q)}` : '/admin/kiosks');
