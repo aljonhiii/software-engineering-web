@@ -120,20 +120,69 @@ export interface PartCameraTarget {
  * so they hold for both the exterior and the cutaway image.
  */
 export const PART_CAMERA_TARGETS: Record<string, PartCameraTarget> = {
-  disinfectantReservoir: { xPct: 33.7, yPct: 70.5, zoomScale: 2.35, preferredView: 'internal' },
-  deodorizerReservoir: { xPct: 42.9, yPct: 70.1, zoomScale: 2.35, preferredView: 'internal' },
-  disinfectantPump: { xPct: 31.8, yPct: 82.5, zoomScale: 2.6, preferredView: 'internal' },
-  deodorizerPump: { xPct: 41.2, yPct: 82.0, zoomScale: 2.6, preferredView: 'internal' },
-  mistNozzles: { xPct: 40.3, yPct: 18.9, zoomScale: 2.5, preferredView: 'internal' },
-  dcFan: { xPct: 54.3, yPct: 82.5, zoomScale: 2.45, preferredView: 'internal' },
-  heatingElement: { xPct: 52.5, yPct: 69.0, zoomScale: 2.55, preferredView: 'internal' },
-  esp32: { xPct: 65.4, yPct: 64.0, zoomScale: 2.65, preferredView: 'internal' },
-  relayModule: { xPct: 65.4, yPct: 71.5, zoomScale: 2.6, preferredView: 'internal' },
-  powerSupply: { xPct: 66.3, yPct: 80.1, zoomScale: 2.45, preferredView: 'internal' },
-  doorLock: { xPct: 57.0, yPct: 38.3, zoomScale: 2.6, preferredView: 'exterior' },
-  coinAcceptor: { xPct: 70.1, yPct: 48.3, zoomScale: 2.5, preferredView: 'exterior' },
-  qrScanner: { xPct: 70.1, yPct: 36.1, zoomScale: 2.5, preferredView: 'exterior' },
+  disinfectantReservoir: { xPct: 32.3, yPct: 70.9, zoomScale: 2.35, preferredView: 'internal' },
+  deodorizerReservoir: { xPct: 42.0, yPct: 70.5, zoomScale: 2.35, preferredView: 'internal' },
+  disinfectantPump: { xPct: 30.8, yPct: 82.7, zoomScale: 2.6, preferredView: 'internal' },
+  deodorizerPump: { xPct: 40.6, yPct: 82.2, zoomScale: 2.6, preferredView: 'internal' },
+  mistNozzles: { xPct: 39.5, yPct: 24.0, zoomScale: 2.45, preferredView: 'internal' },
+  dcFan: { xPct: 51.5, yPct: 80.9, zoomScale: 2.45, preferredView: 'internal' },
+  heatingElement: { xPct: 53.5, yPct: 69.5, zoomScale: 2.55, preferredView: 'internal' },
+  esp32: { xPct: 66.8, yPct: 64.6, zoomScale: 2.65, preferredView: 'internal' },
+  relayModule: { xPct: 66.8, yPct: 72.0, zoomScale: 2.6, preferredView: 'internal' },
+  powerSupply: { xPct: 67.5, yPct: 80.5, zoomScale: 2.45, preferredView: 'internal' },
+  doorLock: { xPct: 59.9, yPct: 38.9, zoomScale: 2.6, preferredView: 'exterior' },
+  coinAcceptor: { xPct: 71.7, yPct: 48.7, zoomScale: 2.5, preferredView: 'exterior' },
+  qrScanner: { xPct: 71.7, yPct: 36.7, zoomScale: 2.5, preferredView: 'exterior' },
 };
+
+export interface SimulatedChamberAssembly {
+  key: string;
+  shortCode: string;
+  name: string;
+  subtitle: string;
+  statusLabel: string;
+  target: PartCameraTarget;
+}
+
+/**
+ * Visual-only chamber assemblies added to the redesigned 3D Shoe Care Station render.
+ * Kept strictly separate from PART_ORDER and live telemetry so simulated motor/brush
+ * components are never misrepresented as physically connected hardware sensors.
+ */
+export const SIMULATED_CHAMBER_ASSEMBLIES: SimulatedChamberAssembly[] = [
+  {
+    key: 'sim-brush-motors',
+    shortCode: 'MTR',
+    name: 'Brush Drive Motors (×5)',
+    subtitle: '5 top-mounted 24V DC gear motors driving all equal-height vertical brushes',
+    statusLabel: 'Simulated · Visual Only',
+    target: { xPct: 28.1, yPct: 17.0, zoomScale: 2.25, preferredView: 'internal' },
+  },
+  {
+    key: 'sim-horizontal-bar',
+    shortCode: 'BAR',
+    name: 'Horizontal Shoe Bar',
+    subtitle: 'Straight 304 stainless horizontal mounting rail with direct shoe-insertion clamps (soles forward)',
+    statusLabel: 'Simulated · Visual Only',
+    target: { xPct: 34.0, yPct: 30.6, zoomScale: 2.2, preferredView: 'internal' },
+  },
+  {
+    key: 'sim-soft-brushes',
+    shortCode: 'BRS',
+    name: 'Side & Medial Brushes (×3)',
+    subtitle: '3 full-height fixed-axis outer & center plush rollers scrubbing shoe sidewalls',
+    statusLabel: 'Simulated · Visual Only',
+    target: { xPct: 41.4, yPct: 38.1, zoomScale: 2.15, preferredView: 'internal' },
+  },
+  {
+    key: 'sim-front-face-brushes',
+    shortCode: 'UPR',
+    name: 'Shoe-Front Brushes (×2)',
+    subtitle: '2 full-height fixed-axis rollers behind the shoes cleaning the inward-facing laces & uppers',
+    statusLabel: 'Simulated · Visual Only',
+    target: { xPct: 46.6, yPct: 46.8, zoomScale: 2.2, preferredView: 'internal' },
+  },
+];
 
 /** Parts that get a hotspot pin on the full-machine view (all 13 are zoomable). */
 export const STAGE_HOTSPOT_KEYS = [
@@ -148,18 +197,18 @@ export const STAGE_HOTSPOT_KEYS = [
   'dcFan',
 ] as const;
 
-/** The 4 approved shoe types, used when the backend is unreachable. */
+/** The 3 default footwear categories, used when the backend is unreachable. */
 export const DEFAULT_SHOE_TYPES: ShoeType[] = [
-  { id: 'leather', name: 'Leather Shoes', description: 'Dress shoes, leather sneakers, school shoes', badge: 'Gentle Mist Care', materialCareNote: 'Low-moisture fine mist keeps leather linings fresh without soaking.', imageKey: 'leather', imageUrl: '/shoes/leather.png', isActive: true, sortOrder: 1 },
-  { id: 'canvas', name: 'Canvas Shoes', description: 'Canvas sneakers, casual shoes', badge: 'Breathable Mist Care', materialCareNote: 'Breathable canvas takes the mist evenly and dries quickly with warm air.', imageKey: 'canvas', imageUrl: '/shoes/canvas.png', isActive: true, sortOrder: 2 },
-  { id: 'mesh', name: 'Mesh Shoes', description: 'Running shoes, basketball shoes', badge: 'Airflow Mist Care', materialCareNote: 'Open mesh lets mist and warm air circulate through the whole shoe.', imageKey: 'mesh', imageUrl: '/shoes/mesh.png', isActive: true, sortOrder: 3 },
-  { id: 'synthetic', name: 'Synthetic Shoes', description: 'PU leather sneakers, sports shoes', badge: 'Surface Safe Mist', materialCareNote: 'Synthetic uppers stay dry outside while the mist treats the inside.', imageKey: 'synthetic', imageUrl: '/shoes/synthetic.png', isActive: true, sortOrder: 4 },
+  { id: 'sports', name: 'Sports Footwear', description: 'Running shoes, basketball shoes, athletic trainers', badge: 'Active Mesh Care', materialCareNote: 'Soft-brush cleaning and sanitizing mist keep breathable athletic shoes fresh.', imageKey: 'sports', imageUrl: '/shoes/sports.png', isActive: true, sortOrder: 1 },
+  { id: 'leather', name: 'Leather Footwear', description: 'Dress shoes, leather sneakers, school shoes', badge: 'Gentle Leather Care', materialCareNote: 'Gentle soft bristles and low-moisture sanitizing mist clean leather without soaking.', imageKey: 'leather', imageUrl: '/shoes/leather.png', isActive: true, sortOrder: 2 },
+  { id: 'non-leather', name: 'Non-Leather Footwear', description: 'Canvas, mesh, synthetic, suede, and casual shoes', badge: 'Everyday Fabric Care', materialCareNote: 'Balanced soft-brush and sanitizing mist care tailored for fabric and synthetic shoes.', imageKey: 'canvas', imageUrl: '/shoes/canvas.png', isActive: true, sortOrder: 3 },
 ];
 
 /** Preset images an admin can pick for a shoe type. */
 export const SHOE_IMAGE_PRESETS = [
+  { key: 'sports', url: '/shoes/sports.png', label: 'Sports' },
   { key: 'leather', url: '/shoes/leather.png', label: 'Leather' },
-  { key: 'canvas', url: '/shoes/canvas.png', label: 'Canvas' },
+  { key: 'canvas', url: '/shoes/canvas.png', label: 'Non-Leather' },
   { key: 'mesh', url: '/shoes/mesh.png', label: 'Mesh' },
   { key: 'synthetic', url: '/shoes/synthetic.png', label: 'Synthetic' },
 ];

@@ -30,8 +30,8 @@ const EMPTY_FORM: FormState = {
   materialCareNote: '',
   sortOrder: '',
   isActive: true,
-  imageKey: 'synthetic',
-  imageUrl: '/shoes/synthetic.png',
+  imageKey: 'sports',
+  imageUrl: '/shoes/sports.png',
 };
 
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
