@@ -120,13 +120,13 @@ export interface PartCameraTarget {
  * so they hold for both the exterior and the cutaway image.
  */
 export const PART_CAMERA_TARGETS: Record<string, PartCameraTarget> = {
-  disinfectantReservoir: { xPct: 32.3, yPct: 70.9, zoomScale: 2.35, preferredView: 'internal' },
-  deodorizerReservoir: { xPct: 42.0, yPct: 70.5, zoomScale: 2.35, preferredView: 'internal' },
-  disinfectantPump: { xPct: 30.8, yPct: 82.7, zoomScale: 2.6, preferredView: 'internal' },
-  deodorizerPump: { xPct: 40.6, yPct: 82.2, zoomScale: 2.6, preferredView: 'internal' },
-  mistNozzles: { xPct: 39.5, yPct: 24.0, zoomScale: 2.45, preferredView: 'internal' },
-  dcFan: { xPct: 51.5, yPct: 80.9, zoomScale: 2.45, preferredView: 'internal' },
-  heatingElement: { xPct: 53.5, yPct: 69.5, zoomScale: 2.55, preferredView: 'internal' },
+  disinfectantReservoir: { xPct: 27.4, yPct: 71.2, zoomScale: 2.35, preferredView: 'internal' },
+  deodorizerReservoir: { xPct: 34.3, yPct: 71.0, zoomScale: 2.35, preferredView: 'internal' },
+  disinfectantPump: { xPct: 27.5, yPct: 83.4, zoomScale: 2.6, preferredView: 'internal' },
+  deodorizerPump: { xPct: 32.3, yPct: 83.2, zoomScale: 2.6, preferredView: 'internal' },
+  mistNozzles: { xPct: 40.5, yPct: 21.8, zoomScale: 2.45, preferredView: 'internal' },
+  dcFan: { xPct: 52.6, yPct: 81.1, zoomScale: 2.45, preferredView: 'internal' },
+  heatingElement: { xPct: 53.7, yPct: 69.6, zoomScale: 2.55, preferredView: 'internal' },
   esp32: { xPct: 66.8, yPct: 64.6, zoomScale: 2.65, preferredView: 'internal' },
   relayModule: { xPct: 66.8, yPct: 72.0, zoomScale: 2.6, preferredView: 'internal' },
   powerSupply: { xPct: 67.5, yPct: 80.5, zoomScale: 2.45, preferredView: 'internal' },
@@ -145,42 +145,42 @@ export interface SimulatedChamberAssembly {
 }
 
 /**
- * Visual-only chamber assemblies added to the redesigned 3D Shoe Care Station render.
- * Kept strictly separate from PART_ORDER and live telemetry so simulated motor/brush
- * components are never misrepresented as physically connected hardware sensors.
+ * Visual-only chamber assemblies added to the updated 3D Shoe Care Station architecture.
+ * Kept strictly separate from PART_ORDER and live telemetry so simulated tray, brush, wash,
+ * and drainage assemblies are never misrepresented as physically connected hardware sensors.
  */
 export const SIMULATED_CHAMBER_ASSEMBLIES: SimulatedChamberAssembly[] = [
   {
-    key: 'sim-brush-motors',
-    shortCode: 'MTR',
-    name: 'Brush Drive Motors (×5)',
-    subtitle: '5 top-mounted 24V DC gear motors driving all equal-height vertical brushes',
-    statusLabel: 'Simulated · Visual Only',
-    target: { xPct: 28.1, yPct: 17.0, zoomScale: 2.25, preferredView: 'internal' },
-  },
-  {
-    key: 'sim-horizontal-bar',
-    shortCode: 'BAR',
-    name: 'Horizontal Shoe Bar',
-    subtitle: 'Straight 304 stainless horizontal mounting rail with direct shoe-insertion clamps (soles forward)',
-    statusLabel: 'Simulated · Visual Only',
-    target: { xPct: 34.0, yPct: 30.6, zoomScale: 2.2, preferredView: 'internal' },
-  },
-  {
     key: 'sim-soft-brushes',
     shortCode: 'BRS',
-    name: 'Side & Medial Brushes (×3)',
-    subtitle: '3 full-height fixed-axis outer & center plush rollers scrubbing shoe sidewalls',
+    name: 'Fixed-Beam Soft Brushes (×3)',
+    subtitle: '3 preserved upright plush microfiber brushes mounted on the fixed stainless cross-beam',
     statusLabel: 'Simulated · Visual Only',
-    target: { xPct: 41.4, yPct: 38.1, zoomScale: 2.15, preferredView: 'internal' },
+    target: { xPct: 41.7, yPct: 42.2, zoomScale: 2.15, preferredView: 'internal' },
   },
   {
-    key: 'sim-front-face-brushes',
-    shortCode: 'UPR',
-    name: 'Shoe-Front Brushes (×2)',
-    subtitle: '2 full-height fixed-axis rollers behind the shoes cleaning the inward-facing laces & uppers',
+    key: 'sim-moving-tray',
+    shortCode: 'TRY',
+    name: 'Moving Tray, Clamps & Hoods',
+    subtitle: 'Rack-driven slotted drainage tray holding flat toe-forward shoes, 4 end clamps and collar hoods',
     statusLabel: 'Simulated · Visual Only',
-    target: { xPct: 46.6, yPct: 46.8, zoomScale: 2.2, preferredView: 'internal' },
+    target: { xPct: 48.4, yPct: 48.6, zoomScale: 2.2, preferredView: 'internal' },
+  },
+  {
+    key: 'sim-wash-nozzles',
+    shortCode: 'WSH',
+    name: 'Low Side-Wall Wash Nozzles (×10)',
+    subtitle: '5 flat-fan nozzles per sidewall spraying cleaning solution and rinse water below shoe openings',
+    statusLabel: 'Simulated · Visual Only',
+    target: { xPct: 25.5, yPct: 48.3, zoomScale: 2.25, preferredView: 'internal' },
+  },
+  {
+    key: 'sim-drain-waste',
+    shortCode: 'WST',
+    name: 'Drip Tray, Strainer & Waste Tank',
+    subtitle: 'Under-grate drip basin draining through an inline mesh strainer to the float-monitored waste tank',
+    statusLabel: 'Simulated · Visual Only',
+    target: { xPct: 46.5, yPct: 72.0, zoomScale: 2.35, preferredView: 'internal' },
   },
 ];
 

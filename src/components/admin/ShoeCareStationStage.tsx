@@ -69,9 +69,9 @@ const SIM_BY_KEY = new Map<string, SimulatedChamberAssembly>(
 );
 
 const SIM_STAGES = [
-  { id: 1, label: 'Pre-Mist' },
-  { id: 2, label: 'Side & Medial' },
-  { id: 3, label: 'Front-Face' },
+  { id: 1, label: 'Clamp & Wash' },
+  { id: 2, label: 'Shuttle & Rinse' },
+  { id: 3, label: 'Head Mist' },
   { id: 4, label: 'Warm Dry' },
 ] as const;
 
@@ -224,11 +224,11 @@ export const ShoeCareStationStage: React.FC<Props> = ({
   const focusPoint = target ? project(target.xPct, target.yPct) : null;
 
   const motorIndicators = [
-    { id: 'M1', label: 'Left Brush', active: simFrame.motors.m1Left },
-    { id: 'M2', label: 'Center Medial', active: simFrame.motors.m2Center },
-    { id: 'M3', label: 'Right Brush', active: simFrame.motors.m3Right },
-    { id: 'M4', label: 'Shoe-Front (×2)', active: simFrame.motors.m4FrontFace },
-    { id: 'FAN', label: 'Warm Dryer', active: simFrame.motors.blowerDryer, isAir: true },
+    { id: 'CLM', label: 'Clamps & Hood', active: simFrame.motors.clampsHood },
+    { id: 'TRY', label: 'Tray Drive', active: simFrame.motors.trayDrive },
+    { id: 'WSH', label: 'Wash / Rinse', active: simFrame.motors.washRinsePumps },
+    { id: 'MST', label: 'Head Mist S+D', active: simFrame.motors.headMistPumps },
+    { id: 'DRY', label: 'Warm Dryer', active: simFrame.motors.blowerDryer, isAir: true },
   ];
 
   return (
@@ -249,14 +249,14 @@ export const ShoeCareStationStage: React.FC<Props> = ({
         >
           <img
             src="/machine/shoe-care-station-hero.png"
-            alt="KixCleen Shoe Care Station exterior render showing straight horizontal shoe bar holding vertical sole-forward sneakers and 5 equal-height fixed-axis vertical soft brushes"
+            alt="KixCleen Shoe Care Station exterior render showing moving tray with realistic flat toe-forward sneakers, 3 preserved plush soft brushes on fixed cross-beam, and rear-post lowering mist and warm-air head"
             className="absolute inset-0 h-full w-full select-none object-cover"
             style={{ opacity: view === 'exterior' ? 1 : 0, transition: `opacity ${fadeMs}ms ease` }}
             draggable={false}
           />
           <img
             src="/machine/shoe-care-station-internal.png"
-            alt="KixCleen Shoe Care Station cutaway render showing 5 top brush drive motors, straight horizontal shoe bar, vertically inserted sole-forward sneakers, 5 equal-height fixed-axis vertical soft brushes, mist nozzles, tanks, pumps, drying fan, heater and electronics"
+            alt="KixCleen Shoe Care Station cutaway render showing moving tray with open drainage grate, realistic sneakers, end clamps, hinged collar hoods, 3 preserved upright plush soft brushes, low side wash nozzles, rear-post lowering mist and air head, drip tray, strainer, waste tank, three reservoirs, four pumps, drying fan, heater and electronics"
             className="absolute inset-0 h-full w-full select-none object-cover"
             style={{ opacity: view === 'internal' ? 1 : 0, transition: `opacity ${fadeMs}ms ease` }}
             draggable={false}
@@ -657,7 +657,7 @@ export const ShoeCareStationStage: React.FC<Props> = ({
             <p className="mt-1 truncate text-[12.5px] font-semibold text-[#111827]">
               {simActive
                 ? `Stage ${simFrame.stageIndex}/4 · ${simFrame.stageTitle}`
-                : 'Horizontal Shoe Bar & Soft-Brush Cleaning Preview'}
+                : 'Moving Tray, Soft Brushes & Lowering Head Preview'}
             </p>
           </div>
 
@@ -676,7 +676,7 @@ export const ShoeCareStationStage: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={handleFocusChamber}
-                  title="Zoom closely onto the horizontal shoe bar, inserted shoes, and soft rollers"
+                  title="Zoom closely onto the moving tray, flat shoes, preserved soft brushes, and lowering head"
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
                     focusedSimKey === 'sim-soft-brushes'
                       ? 'bg-sky-600 text-white'

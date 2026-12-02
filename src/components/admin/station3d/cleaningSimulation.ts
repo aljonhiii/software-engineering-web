@@ -1,22 +1,29 @@
 /**
- * Realistic 4-Stage KixCleen Shoe Care Station Cleaning Simulation Model.
+ * Realistic 4-Stage KixCleen Shoe Care Station Cleaning Simulation Model (Updated Architecture).
  * Pure deterministic animation state derived from elapsed cycle time (0..SIM_CYCLE_DURATION_S).
- * Drives the 3D WebGL 5 equal-height fixed-axis vertical soft brushes:
- *  - M1 Left, M2 Center Medial, M3 Right (full-height sidewall/medial plush rollers)
- *  - M4 Front-Face (×2) (full-height front-row plush rollers cleaning the full shoe soles in place, no moving rotator)
- * Plus subtle inserted-shoe micro-flex, mist plumes, blower impeller, and PTC heater
- * while remaining strictly isolated from live connected kiosk telemetry.
+ * Drives the 3D WebGL internal hardware architecture:
+ *  - Moving tray with open-slot drainage grate, toe/heel end clamps, hinged collar hoods & rear rack drive
+ *  - Photorealistic flat toe-forward sneakers shuttling smoothly between the 3 preserved upright soft brushes
+ *  - Low side-wall cleaning/rinse nozzle rows with animated tube flow & unobstructed drip-tray runoff
+ *  - Rear-post lowering Sanitize, Deodorize & Warm-Air Head entering upward-facing shoe openings
+ *  - Safety interlock: liquid pumps & mist stop completely before warm-air drying begins
+ * Strictly isolated from live connected kiosk telemetry.
  */
 
-export const SIM_CYCLE_DURATION_S = 22.0;
+export const SIM_CYCLE_DURATION_S = 24.0;
 
-export type CleaningSimStageId = 'idle' | 'mist-engage' | 'side-medial-scrub' | 'front-face-scrub' | 'warm-air-dry';
+export type CleaningSimStageId =
+  | 'idle'
+  | 'clamp-wash-spray'
+  | 'tray-shuttle-brush'
+  | 'head-lower-mist'
+  | 'warm-air-dry';
 
 export interface SimMotorStates {
-  m1Left: boolean;
-  m2Center: boolean;
-  m3Right: boolean;
-  m4FrontFace: boolean;
+  clampsHood: boolean;
+  trayDrive: boolean;
+  washRinsePumps: boolean;
+  headMistPumps: boolean;
   blowerDryer: boolean;
 }
 
@@ -29,16 +36,29 @@ export interface CleaningSimFrame {
   stageIndex: number; // 0 = idle, 1..4 = active stages
   stageTitle: string;
   stageSubtitle: string;
-  /** Target angular velocities (rad/s) for each fixed-axis rotating mechanism */
-  sideBrushRpm: number;
-  centerBrushRpm: number;
-  frontFaceBrushRpm: number;
-  blowerRpm: number;
-  /** Subtle harmonic suspension micro-flex on inserted shoes from soft-bristle contact (rad) */
-  shoeFlexRad: number;
-  /** 0..1 fine-mist vapor plume intensity spraying into inward-facing shoe openings */
+  /** 0 = open standby, 1 = closed gripping shoe toe & heel */
+  clampClose: number;
+  /** 0 = flipped back clear behind heel, 1 = seated over upward shoe opening & laces */
+  hoodEngage: number;
+  /** Front-to-back sliding tray travel in scene units (-0.088 .. +0.088) */
+  trayOffsetZ: number;
+  /** 0 = raised parked position, 1 = lowered directly over upward-facing shoe openings */
+  headLower: number;
+  /** Contact sweep intensity (0..1) on the 3 preserved upright soft brushes while tray shuttles */
+  brushContactPulse: number;
+  /** 0..1 low side-wall wash spray intensity */
+  washSprayIntensity: number;
+  /** 'clean' = golden cleaning solution, 'rinse' = clear sky-cyan rinse water */
+  washSprayKind: 'clean' | 'rinse';
+  /** 0..1 runoff water dripping through grate into drip tray and drain line */
+  drainFlowIntensity: number;
+  /** 0..1 sanitizing + deodorizing mist intensity at lowering head */
   mistIntensity: number;
-  /** 0..1 PTC warm-air heater glow intensity */
+  /** 0..1 warm-air drying airflow intensity at lowering head */
+  airDryIntensity: number;
+  /** Centrifugal blower impeller angular velocity (rad/s) */
+  blowerRpm: number;
+  /** 0..1 PTC heating element glow intensity */
   heaterIntensity: number;
   motors: SimMotorStates;
 }
@@ -60,130 +80,173 @@ export const IDLE_SIM_FRAME: CleaningSimFrame = {
   stageId: 'idle',
   stageIndex: 0,
   stageTitle: 'Standby · Ready to Simulate',
-  stageSubtitle: 'Visual-only 5-brush fixed-axis soft cleaning demonstration',
-  sideBrushRpm: 0,
-  centerBrushRpm: 0,
-  frontFaceBrushRpm: 0,
+  stageSubtitle: 'Visual-only moving-tray, soft-brush & lowering-head demonstration',
+  clampClose: 0.25,
+  hoodEngage: 0,
+  trayOffsetZ: 0,
+  headLower: 0,
+  brushContactPulse: 0,
+  washSprayIntensity: 0,
+  washSprayKind: 'clean',
+  drainFlowIntensity: 0,
+  mistIntensity: 0.14,
+  airDryIntensity: 0,
   blowerRpm: 0,
-  shoeFlexRad: 0,
-  mistIntensity: 0.22,
-  heaterIntensity: 0.35,
+  heaterIntensity: 0.28,
   motors: {
-    m1Left: false,
-    m2Center: false,
-    m3Right: false,
-    m4FrontFace: false,
+    clampsHood: false,
+    trayDrive: false,
+    washRinsePumps: false,
+    headMistPumps: false,
     blowerDryer: false,
   },
 };
 
 /**
- * Evaluate physically eased fixed-axis rotary kinematics across the 22s demonstration cycle:
- *  Stage 1 (0.0s - 4.0s):   Pre-Mist & 5-Brush Spool-Up
- *  Stage 2 (4.0s - 11.8s):  Sidewall & Medial Soft Scrub
- *  Stage 3 (11.8s - 17.8s): Full-Height Front-Face Sole Scrub
- *  Stage 4 (17.8s - 22.0s): Warm-Air Dry & Coast-Down
+ * Evaluate deterministic kinematics across the 24s demonstration cycle:
+ *  Stage 1 (0.0s - 4.5s):   Clamp Shoes, Seat Hinged Hoods & Low Side-Wall Cleaning Spray
+ *  Stage 2 (4.5s - 12.5s):  Multi-Pass Rack Tray Shuttle Past 3 Upright Soft Brushes & Rinse
+ *  Stage 3 (12.5s - 18.2s): Flip Hoods Back, Lower Head & Dual Sanitize/Deodorize Mist (+ Interlock Gap)
+ *  Stage 4 (18.2s - 24.0s): Warm-Air Interior Drying, Lift Head & Release End Clamps
  */
-export function evaluateCleaningSimFrame(elapsedS: number, active: boolean, paused: boolean): CleaningSimFrame {
+export function evaluateCleaningSimFrame(
+  elapsedS: number,
+  active: boolean,
+  paused: boolean
+): CleaningSimFrame {
   if (!active) return IDLE_SIM_FRAME;
 
   const t = Math.max(0, Math.min(SIM_CYCLE_DURATION_S, elapsedS));
   const progressPct = Math.round((t / SIM_CYCLE_DURATION_S) * 100);
 
-  // Stage 1: 0.0 .. 4.0s (Pre-Mist into inward-facing shoe openings & smooth fixed-axis spool-up)
-  if (t < 4.0) {
-    const u = smoothstep(0.0, 3.6, t);
-    const spool = smoothstep(0.5, 3.8, t);
+  // Stage 1: 0.0 .. 4.5s — Clamps grip toe & heel, hinged hoods cover openings, P-C cleaning spray starts
+  if (t < 4.5) {
+    const clampClose = smoothstep(0.15, 1.35, t);
+    const hoodEngage = smoothstep(1.05, 2.3, t);
+    const washSpray = smoothstep(2.15, 3.25, t);
+    const drainFlow = smoothstep(2.6, 3.8, t) * 0.72;
     return {
       active: true,
       paused,
       elapsedS: t,
       progressPct,
-      stageId: 'mist-engage',
+      stageId: 'clamp-wash-spray',
       stageIndex: 1,
-      stageTitle: 'Pre-Mist & Brush Spool-Up',
-      stageSubtitle: 'Mist entering inward shoe openings · 5 fixed-axis rollers ramping',
-      sideBrushRpm: 6.4 * spool,
-      centerBrushRpm: 7.0 * spool,
-      frontFaceBrushRpm: 5.8 * spool,
-      blowerRpm: 1.5,
-      shoeFlexRad: Math.sin(t * 3.0) * 0.01 * spool,
-      mistIntensity: 0.38 + 0.62 * u,
-      heaterIntensity: 0.22,
+      stageTitle: 'Clamp, Hood & Cleaning Spray',
+      stageSubtitle: 'End clamps grip shoes · hinged hoods shield openings · P-C side wash spray active',
+      clampClose,
+      hoodEngage,
+      trayOffsetZ: 0,
+      headLower: 0,
+      brushContactPulse: 0,
+      washSprayIntensity: washSpray,
+      washSprayKind: 'clean',
+      drainFlowIntensity: drainFlow,
+      mistIntensity: 0,
+      airDryIntensity: 0,
+      blowerRpm: 0,
+      heaterIntensity: 0.18,
       motors: {
-        m1Left: spool > 0.15,
-        m2Center: spool > 0.15,
-        m3Right: spool > 0.15,
-        m4FrontFace: spool > 0.25,
+        clampsHood: true,
+        trayDrive: false,
+        washRinsePumps: washSpray > 0.12,
+        headMistPumps: false,
         blowerDryer: false,
       },
     };
   }
 
-  // Stage 2: 4.0 .. 11.8s (Sidewall & Center Medial Soft Scrub + Front-Face Pre-Sweep)
-  if (t < 11.8) {
-    const local = t - 4.0;
+  // Stage 2: 4.5 .. 12.5s — Rack drive shuttles tray smoothly past the 3 upright soft brushes, then P-W rinses
+  if (t < 12.5) {
+    const local = t - 4.5;
+    const dur = 8.0;
+    const env = smoothstep(0.0, 0.75, local) * (1.0 - smoothstep(dur - 0.9, dur, local));
+    const isRinse = local >= 4.6;
+    // 3 smooth back-and-forth shuttle strokes across the 8s window
+    const trayOffsetZ = Math.sin(local * ((Math.PI * 3.0) / dur) * 2.0) * 0.086 * env;
+    const sprayBlend = isRinse
+      ? smoothstep(4.6, 5.1, local) * (1.0 - smoothstep(dur - 0.85, dur, local))
+      : smoothstep(0.0, 0.35, local) * (1.0 - smoothstep(4.25, 4.6, local));
     return {
       active: true,
       paused,
       elapsedS: t,
       progressPct,
-      stageId: 'side-medial-scrub',
+      stageId: 'tray-shuttle-brush',
       stageIndex: 2,
-      stageTitle: 'Sidewall & Medial Soft Scrub',
-      stageSubtitle: '5 full-height plush rollers spinning in place across shoes',
-      sideBrushRpm: 10.6,
-      centerBrushRpm: 11.2,
-      frontFaceBrushRpm: 8.4,
-      blowerRpm: 2.0,
-      shoeFlexRad: Math.sin(local * 4.0) * 0.018,
-      mistIntensity: 0.65 + 0.25 * Math.sin(local * 1.9),
-      heaterIntensity: 0.25,
+      stageTitle: isRinse ? 'Rinse Spray & Grate Drainage' : 'Tray Shuttle & Soft-Brush Scrub',
+      stageSubtitle: isRinse
+        ? 'P-W rinse jets clear solution · runoff drains freely through grate into drip tray & waste tank'
+        : 'Rack drive shuttles sneakers smoothly past the 3 preserved upright soft brushes',
+      clampClose: 1,
+      hoodEngage: 1,
+      trayOffsetZ,
+      headLower: 0,
+      brushContactPulse: env,
+      washSprayIntensity: (isRinse ? 0.96 : 0.86) * Math.max(sprayBlend, 0.25 * env),
+      washSprayKind: isRinse ? 'rinse' : 'clean',
+      drainFlowIntensity: 0.78 + 0.22 * env,
+      mistIntensity: 0,
+      airDryIntensity: 0,
+      blowerRpm: 0,
+      heaterIntensity: 0.2,
       motors: {
-        m1Left: true,
-        m2Center: true,
-        m3Right: true,
-        m4FrontFace: true,
+        clampsHood: true,
+        trayDrive: env > 0.06,
+        washRinsePumps: env > 0.08,
+        headMistPumps: false,
         blowerDryer: false,
       },
     };
   }
 
-  // Stage 3: 11.8 .. 17.8s (Full-Height Front-Face & Sole Soft Scrub — No Moving Rotator Needed!)
-  if (t < 17.8) {
-    const local = t - 11.8;
-    const dur = 6.0;
-    const fadeOut = 1.0 - smoothstep(5.1, dur, local);
+  // Stage 3: 12.5 .. 18.2s — Hoods flip back, rear-post head lowers, P-S + P-D fine mist runs, then interlock vent pause
+  if (t < 18.2) {
+    const local = t - 12.5;
+    const hoodEngage = 1.0 - smoothstep(0.0, 0.95, local);
+    const headLower = smoothstep(0.75, 2.05, local);
+    // Mist runs 2.0s .. 4.9s, then shuts off completely before Stage 4 drying (safety interlock!)
+    const mistIntensity = smoothstep(1.95, 2.55, local) * (1.0 - smoothstep(4.5, 5.05, local));
+    const residualDrain = (1.0 - smoothstep(0.0, 1.4, local)) * 0.45;
     return {
       active: true,
       paused,
       elapsedS: t,
       progressPct,
-      stageId: 'front-face-scrub',
+      stageId: 'head-lower-mist',
       stageIndex: 3,
-      stageTitle: 'Front-Upper & Lace Polish',
-      stageSubtitle: 'Twin full-height rollers scrubbing inward-facing shoe fronts & laces',
-      sideBrushRpm: 7.4 * (0.35 + 0.65 * fadeOut),
-      centerBrushRpm: 7.8 * (0.35 + 0.65 * fadeOut),
-      frontFaceBrushRpm: 12.6 * (0.35 + 0.65 * fadeOut),
-      blowerRpm: 3.5,
-      shoeFlexRad: Math.sin(local * 4.6) * 0.014 * fadeOut,
-      mistIntensity: 0.28 * fadeOut,
-      heaterIntensity: 0.35 + 0.3 * (1 - fadeOut),
+      stageTitle: local >= 4.95 ? 'Mist Interlock · Vent Pause' : 'Lowering Head · Sanitize & Deodorize Mist',
+      stageSubtitle:
+        local >= 4.95
+          ? 'All liquid pumps stopped (safety interlock) · preparing warm-air interior drying'
+          : 'Hoods flipped back · rear-post head lowers into shoe openings for P-S & P-D fine mist',
+      clampClose: 1,
+      hoodEngage,
+      trayOffsetZ: 0,
+      headLower,
+      brushContactPulse: 0,
+      washSprayIntensity: 0,
+      washSprayKind: 'rinse',
+      drainFlowIntensity: residualDrain,
+      mistIntensity,
+      airDryIntensity: 0,
+      blowerRpm: 0,
+      heaterIntensity: 0.24 + smoothstep(4.5, 5.7, local) * 0.32,
       motors: {
-        m1Left: fadeOut > 0.15,
-        m2Center: fadeOut > 0.15,
-        m3Right: fadeOut > 0.15,
-        m4FrontFace: true,
+        clampsHood: true,
+        trayDrive: false,
+        washRinsePumps: false,
+        headMistPumps: mistIntensity > 0.06,
         blowerDryer: false,
       },
     };
   }
 
-  // Stage 4: 17.8 .. 22.0s (Warm-Air Interior Dry & Smooth Coast-Down)
-  const local = t - 17.8;
-  const coastDown = 1.0 - smoothstep(0.0, 1.8, local);
-  const dryRamp = smoothstep(0.2, 1.3, local) * (1.0 - smoothstep(3.4, 4.2, local) * 0.35);
+  // Stage 4: 18.2 .. 24.0s — Warm-air drying via lowered head (all pumps off!), then head lifts & clamps release
+  const local = t - 18.2;
+  const dryEnv = smoothstep(0.15, 0.95, local) * (1.0 - smoothstep(3.4, 4.2, local));
+  const headLower = 1.0 - smoothstep(3.95, 5.0, local);
+  const clampClose = 1.0 - smoothstep(4.65, 5.55, local);
   return {
     active: true,
     paused,
@@ -191,21 +254,29 @@ export function evaluateCleaningSimFrame(elapsedS: number, active: boolean, paus
     progressPct,
     stageId: 'warm-air-dry',
     stageIndex: 4,
-    stageTitle: 'Warm-Air Dry & Coast-Down',
-    stageSubtitle: 'Warm air flowing into inward openings · brushes coasting down',
-    sideBrushRpm: 3.0 * coastDown,
-    centerBrushRpm: 3.2 * coastDown,
-    frontFaceBrushRpm: 2.8 * coastDown,
-    blowerRpm: 18.0 * dryRamp,
-    shoeFlexRad: 0,
+    stageTitle: local > 4.05 ? 'Head Lift & Clamp Release' : 'Warm-Air Interior Drying',
+    stageSubtitle:
+      local > 4.05
+        ? 'All pumps off · lowering head parks upright and end clamps release shoes'
+        : 'DC fan & PTC heater drive warm airflow up rear duct through lowered head into shoes',
+    clampClose,
+    hoodEngage: 0,
+    trayOffsetZ: 0,
+    headLower,
+    brushContactPulse: 0,
+    washSprayIntensity: 0,
+    washSprayKind: 'rinse',
+    drainFlowIntensity: 0,
     mistIntensity: 0,
-    heaterIntensity: 0.35 + 0.65 * dryRamp,
+    airDryIntensity: dryEnv,
+    blowerRpm: 26.0 * dryEnv,
+    heaterIntensity: 0.26 + 0.74 * dryEnv,
     motors: {
-      m1Left: false,
-      m2Center: false,
-      m3Right: false,
-      m4FrontFace: false,
-      blowerDryer: true,
+      clampsHood: clampClose > 0.18,
+      trayDrive: false,
+      washRinsePumps: false,
+      headMistPumps: false,
+      blowerDryer: dryEnv > 0.05,
     },
   };
 }
