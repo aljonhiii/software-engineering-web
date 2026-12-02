@@ -307,6 +307,7 @@ export async function createAdminBuyer(payload: {
   fullName: string;
   email: string;
   username?: string;
+  password?: string;
   phone?: string;
   companyName?: string;
   kioskIds?: string[];
@@ -342,11 +343,11 @@ export async function createAdminBuyer(payload: {
     launcherUrl: string;
   }>;
   launcherUrl?: string;
-  invitation: {
+  invitation?: {
     token: string;
     setupPath: string;
     expiresAt: string;
-  };
+  } | null;
 }> {
   return apiRequest('/admin/buyers', {
     method: 'POST',

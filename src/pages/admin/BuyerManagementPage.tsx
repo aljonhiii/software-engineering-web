@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Minus, Search, X, Monitor, Download, Play, QrCode, Mail, Trash2, Layers, Cpu, Check } from 'lucide-react';
+import { Plus, Search, X, Monitor, Download, Play, QrCode, Mail, Trash2, Layers } from 'lucide-react';
 import {
   fetchAdminBuyers,
   fetchAdminKiosks,
-  createAdminBuyer,
   updateAdminBuyer,
   toggleAdminBuyerStatus,
   deleteAdminBuyer,
@@ -16,38 +15,8 @@ import { AdminBuyer, AdminKiosk } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { TabletQrModal } from '../../components/common/TabletQrModal';
+import { AddBuyerWizardModal } from '../../components/admin/AddBuyerWizardModal';
 import { useAdminRefresh, useAdminSearch } from '../../hooks/useAdminShell';
-
-/** One dedicated kiosk row in the Add Buyer form. */
-interface DedicatedKioskDraft {
-  id: string;
-  name: string;
-  city: string;
-  address: string;
-}
-
-const MIN_DEDICATED_KIOSKS = 1;
-const MAX_DEDICATED_KIOSKS = 20;
-const DEFAULT_KIOSK_COUNT = 2;
-
-const emptyDedicatedKiosk = (): DedicatedKioskDraft => ({
-  id: '',
-  name: '',
-  city: 'Zamboanga City',
-  address: '',
-});
-
-function clampKioskCount(value: number): number {
-  if (!Number.isFinite(value)) return MIN_DEDICATED_KIOSKS;
-  return Math.min(MAX_DEDICATED_KIOSKS, Math.max(MIN_DEDICATED_KIOSKS, Math.floor(value)));
-}
-
-/** Grow or shrink the rows to `count`, keeping the values already typed in existing rows. */
-function resizeDedicatedKiosks(prev: DedicatedKioskDraft[], count: number): DedicatedKioskDraft[] {
-  if (prev.length === count) return prev;
-  if (prev.length > count) return prev.slice(0, count);
-  return [...prev, ...Array.from({ length: count - prev.length }, emptyDedicatedKiosk)];
-}
 
 export const BuyerManagementPage: React.FC = () => {
   const [buyers, setBuyers] = useState<AdminBuyer[]>([]);
@@ -58,6 +27,7 @@ export const BuyerManagementPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+  const [isAddWizardOpen, setIsAddWizardOpen] = useState<boolean>(false);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingBuyer, setEditingBuyer] = useState<AdminBuyer | null>(null);
   const [firstName, setFirstName] = useState<string>('');
@@ -79,41 +49,6 @@ export const BuyerManagementPage: React.FC = () => {
   const [phone, setPhone] = useState<string>('');
   const [companyName, setCompanyName] = useState<string>('');
   const [selectedKioskIds, setSelectedKioskIds] = useState<string[]>([]);
-  
-  // Dedicated Kiosk Provisioning: any number of kiosks (1 to MAX_DEDICATED_KIOSKS)
-  const [createDedicatedKiosk, setCreateDedicatedKiosk] = useState<boolean>(true);
-  const [kioskCount, setKioskCount] = useState<number>(DEFAULT_KIOSK_COUNT);
-  // Raw text of the count input, so the field can be cleared while typing a new number.
-  const [kioskCountInput, setKioskCountInput] = useState<string>(String(DEFAULT_KIOSK_COUNT));
-  const [dedicatedKiosks, setDedicatedKiosks] = useState<DedicatedKioskDraft[]>(() =>
-    resizeDedicatedKiosks([], DEFAULT_KIOSK_COUNT)
-  );
-
-  /** Change how many kiosks to provision, keeping whatever was typed for existing rows. */
-  const applyKioskCount = (next: number) => {
-    const count = clampKioskCount(next);
-    setKioskCount(count);
-    setKioskCountInput(String(count));
-    setDedicatedKiosks((prev) => resizeDedicatedKiosks(prev, count));
-  };
-
-  const handleKioskCountInput = (raw: string) => {
-    const digits = raw.replace(/[^0-9]/g, '').slice(0, 3);
-    setKioskCountInput(digits);
-    if (digits !== '') applyKioskCount(Number(digits));
-  };
-
-  const updateDedicatedKiosk = (index: number, field: keyof DedicatedKioskDraft, value: string) => {
-    setDedicatedKiosks((prev) => prev.map((k, i) => (i === index ? { ...k, [field]: value } : k)));
-  };
-
-  const removeDedicatedKiosk = (index: number) => {
-    if (dedicatedKiosks.length <= MIN_DEDICATED_KIOSKS) return;
-    const next = dedicatedKiosks.filter((_, i) => i !== index);
-    setDedicatedKiosks(next);
-    setKioskCount(next.length);
-    setKioskCountInput(String(next.length));
-  };
 
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -166,19 +101,7 @@ export const BuyerManagementPage: React.FC = () => {
   }, [loadData]);
 
   const openCreateModal = () => {
-    setEditingBuyer(null);
-    setFullName('');
-    setEmail('');
-    setUsername('');
-    setPhone('');
-    setCompanyName('');
-    setSelectedKioskIds([]);
-    setCreateDedicatedKiosk(true);
-    setKioskCount(DEFAULT_KIOSK_COUNT);
-    setKioskCountInput(String(DEFAULT_KIOSK_COUNT));
-    setDedicatedKiosks(resizeDedicatedKiosks([], DEFAULT_KIOSK_COUNT));
-    setFormError(null);
-    setIsModalOpen(true);
+    setIsAddWizardOpen(true);
   };
 
   const openEditModal = (b: AdminBuyer) => {
@@ -263,6 +186,7 @@ export const BuyerManagementPage: React.FC = () => {
 
   const handleSaveBuyer = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!editingBuyer) return;
     setFormError(null);
 
     if (!fullName.trim() || !email.trim()) {
@@ -272,51 +196,17 @@ export const BuyerManagementPage: React.FC = () => {
 
     setSaving(true);
     try {
-      if (editingBuyer) {
-        const res = await updateAdminBuyer(editingBuyer.id, {
-          fullName: fullName.trim(),
-          email: email.trim(),
-          username: username.trim() || editingBuyer.username,
-          phone: phone.trim(),
-          companyName: companyName.trim(),
-          kioskIds: selectedKioskIds,
-        });
-        setFeedback({ type: 'success', message: res.message });
-        setIsModalOpen(false);
-        await loadData();
-      } else {
-        // Blank fields fall back to the backend defaults (KIOSK-<USERNAME>-0N, "<Owner> — Station N").
-        const dedicatedList = createDedicatedKiosk
-          ? dedicatedKiosks.map((k) => ({
-              id: k.id.trim().toUpperCase() || undefined,
-              name: k.name.trim() || undefined,
-              city: k.city.trim() || undefined,
-              address: k.address.trim() || undefined,
-            }))
-          : [];
-
-        const res = await createAdminBuyer({
-          fullName: fullName.trim(),
-          email: email.trim(),
-          username: username.trim() || undefined,
-          phone: phone.trim(),
-          companyName: companyName.trim(),
-          kioskIds: selectedKioskIds,
-          createDedicatedKiosk,
-          // Only sent when provisioning, so an unchecked box never creates kiosks.
-          ...(createDedicatedKiosk
-            ? { kioskCount: dedicatedList.length, dedicatedKiosks: dedicatedList }
-            : {}),
-        });
-        setIsModalOpen(false);
-        await loadData();
-        setFeedback({
-          type: 'success',
-          message:
-            res.message ||
-            `Owner account created for ${fullName.trim()}. An activation email with setup instructions was sent to ${email.trim()}.`,
-        });
-      }
+      const res = await updateAdminBuyer(editingBuyer.id, {
+        fullName: fullName.trim(),
+        email: email.trim(),
+        username: username.trim() || editingBuyer.username,
+        phone: phone.trim(),
+        companyName: companyName.trim(),
+        kioskIds: selectedKioskIds,
+      });
+      setFeedback({ type: 'success', message: res.message });
+      setIsModalOpen(false);
+      await loadData();
     } catch (err: any) {
       setFormError(err.message || 'Could not save buyer.');
     } finally {
@@ -665,8 +555,20 @@ export const BuyerManagementPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Add / Edit Buyer Modal */}
-      {isModalOpen && (
+      {/* Add Buyer Three-Step Registration Wizard */}
+      <AddBuyerWizardModal
+        open={isAddWizardOpen}
+        buyers={buyers}
+        kiosks={kiosks}
+        onClose={() => setIsAddWizardOpen(false)}
+        onCreated={async (_buyer, message) => {
+          setFeedback({ type: 'success', message });
+          await loadData();
+        }}
+      />
+
+      {/* Edit Buyer Modal */}
+      {isModalOpen && editingBuyer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 p-4 backdrop-blur-xs">
           <div
             role="dialog"
@@ -677,12 +579,10 @@ export const BuyerManagementPage: React.FC = () => {
             <div className="flex shrink-0 items-start justify-between gap-4 border-b border-neutral-100 px-6 py-5">
               <div>
                 <h2 id="buyer-modal-title" className="font-display text-lg font-bold text-neutral-950">
-                  {editingBuyer ? 'Edit Buyer' : 'Add Buyer'}
+                  Edit Buyer
                 </h2>
                 <p className="mt-0.5 text-xs text-neutral-500">
-                  {editingBuyer
-                    ? 'Update owner details and the kiosks they operate.'
-                    : 'Create an owner account and optionally provision their kiosks.'}
+                  Update owner details and the kiosks they operate.
                 </p>
               </div>
               <button
@@ -740,7 +640,6 @@ export const BuyerManagementPage: React.FC = () => {
                   <input
                     id="buyer-last-name"
                     type="text"
-                    required={!editingBuyer}
                     autoComplete="family-name"
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
@@ -773,7 +672,7 @@ export const BuyerManagementPage: React.FC = () => {
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="clarareyes"
-                    className="mt-1 w-full rounded-xl border border-neutral-200 px-3.5 py-2 font-mono text-xs"
+                    className="mt-1.5 w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 font-mono text-xs text-neutral-900 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10"
                   />
                 </div>
               </div>
@@ -803,277 +702,71 @@ export const BuyerManagementPage: React.FC = () => {
                 </div>
               </div>
 
-              {editingBuyer ? (
-                <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-xs font-semibold text-neutral-900">
-                        Distributed Kiosks ({selectedKioskIds.length})
-                      </h3>
-                      <p className="text-[11px] text-neutral-500">
-                        Select which kiosks this owner operates. Multiple kiosks can be assigned.
-                      </p>
-                    </div>
-                    <Layers className="h-4 w-4 text-sky-600" />
+              <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-xs font-semibold text-neutral-900">
+                      Distributed Kiosks ({selectedKioskIds.length})
+                    </h3>
+                    <p className="text-[11px] text-neutral-500">
+                      Select which kiosks this owner operates. Multiple kiosks can be assigned.
+                    </p>
                   </div>
-
-                  <div className="max-h-56 overflow-y-auto space-y-1.5 rounded-lg border border-neutral-200 bg-white p-2">
-                    {kiosks.map((k) => {
-                      const isChecked = selectedKioskIds.includes(k.id);
-                      const isOwnedByOther = k.owner && k.owner.buyerId !== editingBuyer.id;
-                      return (
-                        <label
-                          key={k.id}
-                          className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-xs transition ${
-                            isChecked
-                              ? 'border-neutral-950 bg-neutral-50'
-                              : 'border-neutral-200 bg-white hover:border-neutral-300'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() =>
-                              setSelectedKioskIds((prev) =>
-                                prev.includes(k.id)
-                                  ? prev.filter((id) => id !== k.id)
-                                  : [...prev, k.id]
-                              )
-                            }
-                            className="mt-0.5 h-4 w-4 rounded border-neutral-300 text-neutral-950"
-                          />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="font-mono text-[11px] font-semibold text-neutral-900">
-                                {k.id}
-                              </span>
-                              {isOwnedByOther ? (
-                                <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                                  Currently: {k.owner?.fullName}
-                                </span>
-                              ) : isChecked ? (
-                                <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                                  Assigned
-                                </span>
-                              ) : null}
-                            </div>
-                            <p className="text-[11px] text-neutral-700 font-medium truncate">
-                              {k.name}
-                            </p>
-                            <p className="shrink-0 text-[10px] text-neutral-400">
-                              {k.city || k.location}
-                            </p>
-                          </div>
-                        </label>
-                      );
-                    })}
-                  </div>
+                  <Layers className="h-4 w-4 text-sky-600" />
                 </div>
-              ) : (
-                <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <label className="flex items-center gap-2 cursor-pointer font-medium text-xs text-neutral-900">
+
+                <div className="max-h-56 overflow-y-auto space-y-1.5 rounded-lg border border-neutral-200 bg-white p-2">
+                  {kiosks.map((k) => {
+                    const isChecked = selectedKioskIds.includes(k.id);
+                    const isOwnedByOther = k.owner && k.owner.buyerId !== editingBuyer.id;
+                    return (
+                      <label
+                        key={k.id}
+                        className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-xs transition ${
+                          isChecked
+                            ? 'border-neutral-950 bg-neutral-50'
+                            : 'border-neutral-200 bg-white hover:border-neutral-300'
+                        }`}
+                      >
                         <input
                           type="checkbox"
-                          checked={createDedicatedKiosk}
-                          onChange={(e) => setCreateDedicatedKiosk(e.target.checked)}
-                          className="h-4 w-4 rounded border-neutral-300 text-neutral-950 focus:ring-neutral-950"
+                          checked={isChecked}
+                          onChange={() =>
+                            setSelectedKioskIds((prev) =>
+                              prev.includes(k.id)
+                                ? prev.filter((id) => id !== k.id)
+                                : [...prev, k.id]
+                            )
+                          }
+                          className="mt-0.5 h-4 w-4 rounded border-neutral-300 text-neutral-950"
                         />
-                        Provision Dedicated Kiosk Terminals
-                      </label>
-                      <p className="mt-0.5 text-[11px] text-neutral-500">
-                        Automatically create and distribute dedicated kiosks for this owner.
-                      </p>
-                    </div>
-                    <Monitor className="h-4 w-4 text-neutral-400 mt-0.5 shrink-0" />
-                  </div>
-
-                  {createDedicatedKiosk && (
-                    <div className="mt-2 space-y-3 border-t border-neutral-200/80 pt-3">
-                      {/* Kiosk count: type any number or use the stepper */}
-                      <div>
-                        <label
-                          htmlFor="kiosk-count"
-                          className="block text-[11px] font-medium text-neutral-700 mb-1.5"
-                        >
-                          Number of Kiosks to Distribute
-                        </label>
-                        <div className="flex flex-wrap items-center gap-3">
-                          <div className="inline-flex items-center overflow-hidden rounded-full border border-neutral-200 bg-white">
-                            <button
-                              type="button"
-                              onClick={() => applyKioskCount(kioskCount - 1)}
-                              disabled={kioskCount <= MIN_DEDICATED_KIOSKS}
-                              aria-label="Fewer kiosks"
-                              className="flex h-8 w-8 items-center justify-center text-neutral-700 transition hover:bg-neutral-100 disabled:cursor-not-allowed disabled:text-neutral-300"
-                            >
-                              <Minus className="h-3.5 w-3.5" />
-                            </button>
-                            <input
-                              id="kiosk-count"
-                              type="text"
-                              inputMode="numeric"
-                              value={kioskCountInput}
-                              onChange={(e) => handleKioskCountInput(e.target.value)}
-                              onBlur={() => applyKioskCount(Number(kioskCountInput) || MIN_DEDICATED_KIOSKS)}
-                              className="h-8 w-12 border-x border-neutral-200 bg-white text-center text-sm font-semibold text-neutral-950 outline-none focus:bg-neutral-50"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => applyKioskCount(kioskCount + 1)}
-                              disabled={kioskCount >= MAX_DEDICATED_KIOSKS}
-                              aria-label="More kiosks"
-                              className="flex h-8 w-8 items-center justify-center text-neutral-700 transition hover:bg-neutral-100 disabled:cursor-not-allowed disabled:text-neutral-300"
-                            >
-                              <Plus className="h-3.5 w-3.5" />
-                            </button>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-mono text-[11px] font-semibold text-neutral-900">
+                              {k.id}
+                            </span>
+                            {isOwnedByOther ? (
+                              <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                                Currently: {k.owner?.fullName}
+                              </span>
+                            ) : isChecked ? (
+                              <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                Assigned
+                              </span>
+                            ) : null}
                           </div>
-                          <p className="text-[11px] text-neutral-500">
-                            {kioskCount === 1 ? '1 kiosk' : `${kioskCount} kiosks (fleet)`} · max{' '}
-                            {MAX_DEDICATED_KIOSKS}. The owner sets each location in the mobile app.
+                          <p className="text-[11px] text-neutral-700 font-medium truncate">
+                            {k.name}
+                          </p>
+                          <p className="shrink-0 text-[10px] text-neutral-400">
+                            {k.city || k.location}
                           </p>
                         </div>
-                      </div>
-
-                      {/* One card per kiosk, Kiosk #1 to Kiosk #N */}
-                      <div className="max-h-[22rem] space-y-2 overflow-y-auto overscroll-contain pr-1">
-                        {dedicatedKiosks.map((kioskItem, index) => {
-                          const suffix = String(index + 1).padStart(2, '0');
-                          const idBase = (username || fullName)
-                            .replace(/[^a-zA-Z0-9]/g, '')
-                            .toUpperCase()
-                            .slice(0, 12);
-                          return (
-                            <div
-                              key={index}
-                              className="rounded-lg border border-neutral-200 bg-white p-3 space-y-2"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-neutral-950 px-1 text-[9px] font-bold text-white">
-                                    {index + 1}
-                                  </span>
-                                  <span className="text-[11px] font-semibold text-neutral-900">
-                                    Kiosk #{index + 1}
-                                    {index === 0 && dedicatedKiosks.length > 1 ? ' (Primary Station)' : ''}
-                                  </span>
-                                </div>
-                                {dedicatedKiosks.length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => removeDedicatedKiosk(index)}
-                                    aria-label={`Remove kiosk #${index + 1}`}
-                                    className="rounded-full p-1 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-900"
-                                  >
-                                    <X className="h-3.5 w-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                <div>
-                                  <label className="block text-[11px] font-medium text-neutral-600">
-                                    Kiosk ID (auto if empty)
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={kioskItem.id}
-                                    onChange={(e) => updateDedicatedKiosk(index, 'id', e.target.value)}
-                                    placeholder={idBase ? `KIOSK-${idBase}-${suffix}` : `KIOSK-OWNER-${suffix}`}
-                                    className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 font-mono text-xs uppercase"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="block text-[11px] font-medium text-neutral-600">
-                                    Display Name
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={kioskItem.name}
-                                    onChange={(e) => updateDedicatedKiosk(index, 'name', e.target.value)}
-                                    placeholder={
-                                      fullName ? `${fullName} — Station ${index + 1}` : `Station ${index + 1}`
-                                    }
-                                    className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
-                                  />
-                                </div>
-                              </div>
-                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                <div>
-                                  <label className="block text-[11px] font-medium text-neutral-600">
-                                    City
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={kioskItem.city}
-                                    onChange={(e) => updateDedicatedKiosk(index, 'city', e.target.value)}
-                                    placeholder="Zamboanga City"
-                                    className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="block text-[11px] font-medium text-neutral-600">
-                                    Address / Branch
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={kioskItem.address}
-                                    onChange={(e) => updateDedicatedKiosk(index, 'address', e.target.value)}
-                                    placeholder={`Branch ${index + 1} Terminal`}
-                                    className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 placeholder:text-neutral-400 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/10 text-xs"
-                                  />
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {/* Assign from existing unassigned kiosks */}
-                      {kiosks.length > 0 && (
-                        <div className="pt-1">
-                          <label className="block text-[11px] font-medium text-neutral-700 mb-1">
-                            Also distribute from existing registered kiosks ({selectedKioskIds.length} selected):
-                          </label>
-                          <div className="max-h-36 overflow-y-auto space-y-1 rounded-lg border border-neutral-200 bg-white p-2">
-                            {kiosks.map((k) => {
-                              const isChecked = selectedKioskIds.includes(k.id);
-                              return (
-                                <label
-                                  key={k.id}
-                                  className="flex cursor-pointer items-center gap-2 rounded p-1.5 hover:bg-neutral-50 text-xs"
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={isChecked}
-                                    onChange={() =>
-                                      setSelectedKioskIds((prev) =>
-                                        prev.includes(k.id)
-                                          ? prev.filter((id) => id !== k.id)
-                                          : [...prev, k.id]
-                                      )
-                                    }
-                                    className="h-3.5 w-3.5 rounded border-neutral-300"
-                                  />
-                                  <span className="font-mono text-[11px] text-neutral-700">
-                                    {k.id}
-                                  </span>
-                                  <span className="text-[11px] text-neutral-500 truncate flex-1">
-                                    {k.name}
-                                  </span>
-                                  <span className="shrink-0 text-[10px] text-neutral-400">
-                                    {k.owner ? `Owned by ${k.owner.fullName}` : 'Unassigned'}
-                                  </span>
-                                </label>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                      </label>
+                    );
+                  })}
                 </div>
-              )}
+              </div>
               </div>
 
               <div className="flex shrink-0 items-center justify-end gap-2 border-t border-neutral-100 bg-neutral-50/60 px-6 py-4">
@@ -1089,7 +782,7 @@ export const BuyerManagementPage: React.FC = () => {
                   disabled={saving}
                   className="rounded-full bg-neutral-950 px-6 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {saving ? 'Saving...' : editingBuyer ? 'Save' : 'Create Owner'}
+                  {saving ? 'Saving...' : 'Save'}
                 </button>
               </div>
             </form>
