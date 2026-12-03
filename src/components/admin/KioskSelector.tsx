@@ -146,7 +146,7 @@ export const KioskSelector: React.FC<Props> = ({ kiosks, selectedId, onSelect })
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-label={selected ? `Selected kiosk: ${selected.name} (${selected.id})` : 'Select a kiosk'}
-        className="flex max-w-[260px] items-center gap-2.5 rounded-2xl border border-white bg-white px-3 py-2 text-left shadow-[0_8px_24px_-14px_rgba(17,24,39,0.35)] transition hover:border-[#E5E7EB] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B6CF0]/40"
+        className="flex w-full max-w-[260px] items-center gap-2.5 rounded-2xl border border-white bg-white px-3 py-2 text-left shadow-[0_8px_24px_-14px_rgba(17,24,39,0.35)] transition hover:border-[#E5E7EB] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5B6CF0]/40"
       >
         <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: selected ? dotFor(selected) : STATUS_DOT.offline }} />
         <span className="min-w-0 flex-1">

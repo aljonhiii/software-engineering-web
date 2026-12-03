@@ -1,282 +1,482 @@
 /**
- * Realistic 4-Stage KixCleen Shoe Care Station Cleaning Simulation Model (Updated Architecture).
- * Pure deterministic animation state derived from elapsed cycle time (0..SIM_CYCLE_DURATION_S).
- * Drives the 3D WebGL internal hardware architecture:
- *  - Moving tray with open-slot drainage grate, toe/heel end clamps, hinged collar hoods & rear rack drive
- *  - Photorealistic flat toe-forward sneakers shuttling smoothly between the 3 preserved upright soft brushes
- *  - Low side-wall cleaning/rinse nozzle rows with animated tube flow & unobstructed drip-tray runoff
- *  - Rear-post lowering Sanitize, Deodorize & Warm-Air Head entering upward-facing shoe openings
- *  - Safety interlock: liquid pumps & mist stop completely before warm-air drying begins
- * Strictly isolated from live connected kiosk telemetry.
+ * Visual-only treatment timeline for the Shoe Care Station wash bay (Design A).
+ *
+ * Every value is a pure function of elapsed time and the selected options, so the cycle can be
+ * paused, restarted or moved into Full View without drifting. Nothing here reads or writes the
+ * connected kiosk's telemetry.
+ *
+ * Interlocks built into the timeline:
+ *  - clamps closed and caps seated before any wash water
+ *  - soap is dosed during Wash only; Rinse is plain water
+ *  - the spray stops completely (gap) before the interior drying fan starts
+ *  - drying-only never runs a pump (so it never washes either)
+ *  - the door stays locked for the whole treatment
  */
 
-export const SIM_CYCLE_DURATION_S = 24.0;
+export type CareMode = 'sanitize' | 'deodorize' | 'dry';
 
-export type CleaningSimStageId =
-  | 'idle'
-  | 'clamp-wash-spray'
-  | 'tray-shuttle-brush'
-  | 'head-lower-mist'
-  | 'warm-air-dry';
+export interface SimOptions {
+  mode: CareMode;
+  /** Wash and brush the outside first */
+  wash: boolean;
+  /** Run interior drying after the mist */
+  dryAfter: boolean;
+  /** Heat the drying air */
+  heat: boolean;
+  /** Full 10-step customer sequence, from payment to retrieval */
+  demo: boolean;
+}
 
-export interface SimMotorStates {
-  clampsHood: boolean;
-  trayDrive: boolean;
-  washRinsePumps: boolean;
-  headMistPumps: boolean;
-  blowerDryer: boolean;
+export const DEFAULT_SIM_OPTIONS: SimOptions = {
+  mode: 'sanitize',
+  wash: true,
+  dryAfter: true,
+  heat: true,
+  demo: false,
+};
+
+export const CARE_MODES: { id: CareMode; label: string; short: string; description: string }[] = [
+  { id: 'sanitize', label: 'Sanitizing', short: 'Disinfectant mist', description: 'Fine disinfectant mist from its own tank and pump.' },
+  { id: 'deodorize', label: 'Deodorizing', short: 'Deodorizer mist', description: 'Deodorizer mist from a separate tank, pump and nozzle.' },
+  { id: 'dry', label: 'Drying Only', short: 'Air only', description: 'Fan and optional heater only. No pump runs.' },
+];
+
+export type PhaseId =
+  | 'select'
+  | 'pay'
+  | 'unlock'
+  | 'place'
+  | 'lock'
+  | 'boot'
+  | 'secure'
+  | 'wash'
+  | 'rinse'
+  | 'outerDry'
+  | 'reach'
+  | 'liquid'
+  | 'gap'
+  | 'interiorDry'
+  | 'release'
+  | 'retrieve'
+  | 'complete';
+
+export type PipelineStepId = 'wash' | 'rinse' | 'outerDry' | 'liquid' | 'gap' | 'interiorDry' | 'complete';
+
+export const PIPELINE_STEPS: { id: PipelineStepId; label: string }[] = [
+  { id: 'wash', label: 'Wash + Brush' },
+  { id: 'rinse', label: 'Rinse' },
+  { id: 'outerDry', label: 'Outer Dry' },
+  { id: 'liquid', label: 'Liquid Treatment' },
+  { id: 'gap', label: 'Spray Stops' },
+  { id: 'interiorDry', label: 'Interior Drying' },
+  { id: 'complete', label: 'Complete' },
+];
+
+export const DEMO_STEPS = [
+  'Select a service on the touchscreen',
+  'Pay with coins or a QR code',
+  'The acrylic door unlocks',
+  'Place both shoes on the grate, toe forward',
+  'The door locks and the end clamps close',
+  'The ESP32 confirms every sensor is ready',
+  'The carriage clears and the head arms seat',
+  'Wash, rinse, mist and drying run for set times',
+  'Everything stops automatically',
+  'The door unlocks and you take your shoes',
+];
+
+/** Mechanical targets a phase ends in. Each one eases from the previous phase's value. */
+interface Pose {
+  /** 0 closed, 1 open */
+  door: number;
+  /** 0 outside the machine, 1 on the grate */
+  shoes: number;
+  /** 0 open, 1 gripping the sole edge */
+  clamp: number;
+  /** Carriage park position: -1 heel end, 0 middle, 1 toe end */
+  park: number;
+  /** 0 raised, 1 cap and hood seated */
+  head: number;
+  /** 0 cap sealed, 1 lowered further with the nozzles inside the shoe */
+  reach: number;
+}
+
+type PoseTiming = Partial<Record<keyof Pose, [delay: number, duration: number]>>;
+
+interface Phase {
+  id: PhaseId;
+  duration: number;
+  pose: Pose;
+  timing?: PoseTiming;
+  demoStep?: number;
+}
+
+export interface SimTimeline {
+  phases: (Phase & { start: number })[];
+  startPose: Pose;
+  totalS: number;
+  steps: PipelineStepId[];
+}
+
+const IDLE_POSE: Pose = { door: 0, shoes: 1, clamp: 0, park: 0, head: 0, reach: 0 };
+const EMPTY_POSE: Pose = { door: 0, shoes: 0, clamp: 0, park: -1, head: 0, reach: 0 };
+const SEALED_POSE: Pose = { door: 0, shoes: 1, clamp: 1, park: 1, head: 1, reach: 0 };
+/** The carriage waits at the heel end here, which leaves the shoes in clear view. */
+const REACH_POSE: Pose = { ...SEALED_POSE, reach: 1, park: -1 };
+
+/** Drying-only never touches a pump, so it cannot wash first. */
+export function washesFirst(o: SimOptions): boolean {
+  return o.wash && o.mode !== 'dry';
+}
+
+export function driesInside(o: SimOptions): boolean {
+  return o.mode === 'dry' || o.dryAfter;
+}
+
+/** Options that change the sequence itself (heat only changes how the air looks). */
+export function timelineKey(o: SimOptions): string {
+  return [o.mode, washesFirst(o), driesInside(o), o.demo].join('|');
+}
+
+const timelineCache = new Map<string, SimTimeline>();
+
+export function getTimeline(o: SimOptions): SimTimeline {
+  const key = timelineKey(o);
+  const cached = timelineCache.get(key);
+  if (cached) return cached;
+
+  const list: Phase[] = [];
+  const steps: PipelineStepId[] = [];
+
+  if (o.demo) {
+    list.push(
+      { id: 'select', duration: 2.2, pose: EMPTY_POSE, demoStep: 1 },
+      { id: 'pay', duration: 2.6, pose: EMPTY_POSE, demoStep: 2 },
+      { id: 'unlock', duration: 1.8, pose: { ...EMPTY_POSE, door: 1 }, timing: { door: [0.35, 1.2] }, demoStep: 3 },
+      { id: 'place', duration: 3, pose: { ...EMPTY_POSE, door: 1, shoes: 1 }, timing: { shoes: [0.1, 2.6] }, demoStep: 4 },
+      {
+        id: 'lock',
+        duration: 2.4,
+        pose: { ...EMPTY_POSE, shoes: 1, clamp: 1 },
+        timing: { door: [0, 1.1], clamp: [1.2, 0.9] },
+        demoStep: 5,
+      },
+      { id: 'boot', duration: 1.5, pose: { ...EMPTY_POSE, shoes: 1, clamp: 1 }, demoStep: 6 }
+    );
+  }
+
+  // Clamps close, the carriage clears to the toe end, and only then do the head arms come down
+  list.push({
+    id: 'secure',
+    duration: 3,
+    pose: SEALED_POSE,
+    timing: { clamp: [0, 0.8], park: [0.4, 1.1], head: [1.6, 1.2] },
+    demoStep: o.demo ? 7 : undefined,
+  });
+
+  const treat = (phase: Omit<Phase, 'demoStep'>) => list.push({ ...phase, demoStep: o.demo ? 8 : undefined });
+
+  if (washesFirst(o)) {
+    treat({ id: 'wash', duration: 8, pose: SEALED_POSE });
+    treat({ id: 'rinse', duration: 5.5, pose: SEALED_POSE });
+    treat({ id: 'outerDry', duration: 4, pose: SEALED_POSE });
+    steps.push('wash', 'rinse', 'outerDry');
+  }
+  treat({ id: 'reach', duration: 1.7, pose: REACH_POSE, timing: { reach: [0.05, 0.95], park: [0.1, 1.5] } });
+  if (o.mode !== 'dry') {
+    treat({ id: 'liquid', duration: 6, pose: REACH_POSE });
+    treat({ id: 'gap', duration: 1.8, pose: REACH_POSE });
+    steps.push('liquid', 'gap');
+  }
+  if (driesInside(o)) {
+    treat({ id: 'interiorDry', duration: 6, pose: REACH_POSE });
+    steps.push('interiorDry');
+  }
+
+  // The carriage moves clear of the head arms before they lift
+  list.push({
+    id: 'release',
+    duration: 3.6,
+    pose: { ...IDLE_POSE, park: 1 },
+    timing: { reach: [0, 0.6], park: [0, 1.3], head: [1.4, 1.1], clamp: [2.6, 0.8] },
+    demoStep: o.demo ? 9 : undefined,
+  });
+  if (o.demo) {
+    list.push({
+      id: 'retrieve',
+      duration: 4,
+      pose: { ...EMPTY_POSE, door: 1 },
+      timing: { park: [0, 1.1], door: [0, 1.1], shoes: [1.2, 2.6] },
+      demoStep: 10,
+    });
+  }
+  list.push({
+    id: 'complete',
+    duration: 1.4,
+    pose: o.demo ? EMPTY_POSE : IDLE_POSE,
+    timing: { door: [0, 1.2] },
+    demoStep: o.demo ? 10 : undefined,
+  });
+  steps.push('complete');
+
+  let start = 0;
+  const phases = list.map((p) => {
+    const row = { ...p, start };
+    start += p.duration;
+    return row;
+  });
+  const timeline: SimTimeline = { phases, startPose: o.demo ? EMPTY_POSE : IDLE_POSE, totalS: start, steps };
+  timelineCache.set(key, timeline);
+  return timeline;
+}
+
+export interface SimActuators {
+  clamps: boolean;
+  sweep: boolean;
+  brushes: boolean;
+  washPump: boolean;
+  dosingPump: boolean;
+  pumpS: boolean;
+  pumpD: boolean;
+  fan: boolean;
+  heater: boolean;
 }
 
 export interface CleaningSimFrame {
   active: boolean;
   paused: boolean;
   elapsedS: number;
+  totalS: number;
   progressPct: number;
-  stageId: CleaningSimStageId;
-  stageIndex: number; // 0 = idle, 1..4 = active stages
-  stageTitle: string;
-  stageSubtitle: string;
-  /** 0 = open standby, 1 = closed gripping shoe toe & heel */
-  clampClose: number;
-  /** 0 = flipped back clear behind heel, 1 = seated over upward shoe opening & laces */
-  hoodEngage: number;
-  /** Front-to-back sliding tray travel in scene units (-0.088 .. +0.088) */
-  trayOffsetZ: number;
-  /** 0 = raised parked position, 1 = lowered directly over upward-facing shoe openings */
-  headLower: number;
-  /** Contact sweep intensity (0..1) on the 3 preserved upright soft brushes while tray shuttles */
-  brushContactPulse: number;
-  /** 0..1 low side-wall wash spray intensity */
-  washSprayIntensity: number;
-  /** 'clean' = golden cleaning solution, 'rinse' = clear sky-cyan rinse water */
-  washSprayKind: 'clean' | 'rinse';
-  /** 0..1 runoff water dripping through grate into drip tray and drain line */
-  drainFlowIntensity: number;
-  /** 0..1 sanitizing + deodorizing mist intensity at lowering head */
-  mistIntensity: number;
-  /** 0..1 warm-air drying airflow intensity at lowering head */
-  airDryIntensity: number;
-  /** Centrifugal blower impeller angular velocity (rad/s) */
-  blowerRpm: number;
-  /** 0..1 PTC heating element glow intensity */
-  heaterIntensity: number;
-  motors: SimMotorStates;
+  finished: boolean;
+  phase: PhaseId | 'idle';
+  /** Seconds left in the current phase */
+  remainingS: number;
+  /** Pipeline chip to highlight (null before and after the treatment itself) */
+  step: PipelineStepId | null;
+  /** 1-10 while the customer demo runs */
+  demoStep: number | null;
+  title: string;
+  subtitle: string;
+
+  // Mechanics
+  doorOpen: number;
+  locked: boolean;
+  shoes: number;
+  clamp: number;
+  /** -1 heel end .. 1 toe end */
+  carriage: number;
+  brushSpin: number;
+  head: number;
+  reach: number;
+
+  // Fluids and air, all 0..1
+  washSpray: number;
+  soap: number;
+  foam: number;
+  drain: number;
+  outerAir: number;
+  mistS: number;
+  mistD: number;
+  interiorAir: number;
+  fan: number;
+  heater: number;
+
+  /** Control wiring that should pulse */
+  signal: number;
+  actuators: SimActuators;
 }
 
-function clamp01(v: number): number {
-  return Math.max(0, Math.min(1, v));
-}
+const NO_ACTUATORS: SimActuators = {
+  clamps: false,
+  sweep: false,
+  brushes: false,
+  washPump: false,
+  dosingPump: false,
+  pumpS: false,
+  pumpD: false,
+  fan: false,
+  heater: false,
+};
+
+export const IDLE_SIM_FRAME: CleaningSimFrame = {
+  active: false,
+  paused: false,
+  elapsedS: 0,
+  totalS: 0,
+  progressPct: 0,
+  finished: false,
+  phase: 'idle',
+  remainingS: 0,
+  step: null,
+  demoStep: null,
+  title: 'Ready to simulate',
+  subtitle: 'Visual demonstration of the wash bay',
+  doorOpen: 0,
+  locked: true,
+  shoes: 1,
+  clamp: 0,
+  carriage: 0,
+  brushSpin: 0,
+  head: 0,
+  reach: 0,
+  washSpray: 0,
+  soap: 0,
+  foam: 0,
+  drain: 0,
+  outerAir: 0,
+  mistS: 0,
+  mistD: 0,
+  interiorAir: 0,
+  fan: 0,
+  heater: 0,
+  signal: 0,
+  actuators: NO_ACTUATORS,
+};
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = clamp01((x - edge0) / (edge1 - edge0));
   return t * t * (3 - 2 * t);
 }
 
-export const IDLE_SIM_FRAME: CleaningSimFrame = {
-  active: false,
-  paused: false,
-  elapsedS: 0,
-  progressPct: 0,
-  stageId: 'idle',
-  stageIndex: 0,
-  stageTitle: 'Standby · Ready to Simulate',
-  stageSubtitle: 'Visual-only moving-tray, soft-brush & lowering-head demonstration',
-  clampClose: 0.25,
-  hoodEngage: 0,
-  trayOffsetZ: 0,
-  headLower: 0,
-  brushContactPulse: 0,
-  washSprayIntensity: 0,
-  washSprayKind: 'clean',
-  drainFlowIntensity: 0,
-  mistIntensity: 0.14,
-  airDryIntensity: 0,
-  blowerRpm: 0,
-  heaterIntensity: 0.28,
-  motors: {
-    clampsHood: false,
-    trayDrive: false,
-    washRinsePumps: false,
-    headMistPumps: false,
-    blowerDryer: false,
-  },
+/** 0 -> 1 -> 0 over a phase: ramps up after `from`, and is fully off `tail` seconds before the end. */
+const envelope = (t: number, duration: number, from: number, ramp: number, tail: number) =>
+  smoothstep(from, from + ramp, t) * (1 - smoothstep(duration - tail - ramp, duration - tail, t));
+
+const COPY: Record<PhaseId, { title: string; subtitle: string }> = {
+  select: { title: 'Select Service', subtitle: 'The customer picks a treatment on the touchscreen' },
+  pay: { title: 'Pay by Coin or QR', subtitle: 'The coin acceptor or QR scanner reports payment to the ESP32' },
+  unlock: { title: 'Door Unlocked', subtitle: 'The electronic lock releases and the acrylic door opens' },
+  place: { title: 'Place Shoes', subtitle: 'Both shoes go on the fixed grate, sole down and toe forward' },
+  lock: { title: 'Door Locked', subtitle: 'The door locks, then the padded end clamps close on the soles' },
+  boot: { title: 'ESP32 Ready', subtitle: 'Door, clamp, limit switch and waste float inputs all check out' },
+  secure: { title: 'Securing the Shoes', subtitle: 'Clamps grip, the carriage clears, then the caps and hoods seat' },
+  wash: { title: 'Wash + Brush', subtitle: 'Soapy water and three sweeping brushes clean the sides while the roller scrubs the soles' },
+  rinse: { title: 'Rinse', subtitle: 'Soap dosing is off. Plain water flushes foam down to the waste tank' },
+  outerDry: { title: 'Outer Dry', subtitle: 'Side air bars dry the outside while the caps stay sealed' },
+  reach: { title: 'Opening the Caps', subtitle: 'The heads lower a little further and the nozzles reach inside the shoes' },
+  liquid: { title: 'Liquid Treatment', subtitle: 'Fine mist reaches the toe box and heel. Only the selected pump runs' },
+  gap: { title: 'Spray Stopped', subtitle: 'Every pump is off before any drying air can start' },
+  interiorDry: { title: 'Interior Drying', subtitle: 'Air circulates inside both shoes. No pump is running' },
+  release: { title: 'Auto-Stop', subtitle: 'The heads lift, the carriage parks and the clamps open' },
+  retrieve: { title: 'Take Your Shoes', subtitle: 'The door unlocks and the pair is ready' },
+  complete: { title: 'Complete', subtitle: 'The cycle finished and everything is switched off' },
 };
 
-/**
- * Evaluate deterministic kinematics across the 24s demonstration cycle:
- *  Stage 1 (0.0s - 4.5s):   Clamp Shoes, Seat Hinged Hoods & Low Side-Wall Cleaning Spray
- *  Stage 2 (4.5s - 12.5s):  Multi-Pass Rack Tray Shuttle Past 3 Upright Soft Brushes & Rinse
- *  Stage 3 (12.5s - 18.2s): Flip Hoods Back, Lower Head & Dual Sanitize/Deodorize Mist (+ Interlock Gap)
- *  Stage 4 (18.2s - 24.0s): Warm-Air Interior Drying, Lift Head & Release End Clamps
- */
+const STEP_FOR_PHASE: Partial<Record<PhaseId, PipelineStepId>> = {
+  wash: 'wash',
+  rinse: 'rinse',
+  outerDry: 'outerDry',
+  liquid: 'liquid',
+  gap: 'gap',
+  interiorDry: 'interiorDry',
+  release: 'complete',
+  retrieve: 'complete',
+  complete: 'complete',
+};
+
+const UNLOCKED_PHASES: PhaseId[] = ['unlock', 'place', 'retrieve', 'complete'];
+
 export function evaluateCleaningSimFrame(
   elapsedS: number,
+  options: SimOptions,
   active: boolean,
   paused: boolean
 ): CleaningSimFrame {
   if (!active) return IDLE_SIM_FRAME;
 
-  const t = Math.max(0, Math.min(SIM_CYCLE_DURATION_S, elapsedS));
-  const progressPct = Math.round((t / SIM_CYCLE_DURATION_S) * 100);
+  const timeline = getTimeline(options);
+  const t = Math.max(0, Math.min(timeline.totalS, elapsedS));
+  let index = timeline.phases.findIndex((p) => t < p.start + p.duration);
+  if (index < 0) index = timeline.phases.length - 1;
+  const phase = timeline.phases[index];
+  const local = Math.min(t - phase.start, phase.duration);
+  const u = local / phase.duration;
+  const from = index > 0 ? timeline.phases[index - 1].pose : timeline.startPose;
 
-  // Stage 1: 0.0 .. 4.5s — Clamps grip toe & heel, hinged hoods cover openings, P-C cleaning spray starts
-  if (t < 4.5) {
-    const clampClose = smoothstep(0.15, 1.35, t);
-    const hoodEngage = smoothstep(1.05, 2.3, t);
-    const washSpray = smoothstep(2.15, 3.25, t);
-    const drainFlow = smoothstep(2.6, 3.8, t) * 0.72;
-    return {
-      active: true,
-      paused,
-      elapsedS: t,
-      progressPct,
-      stageId: 'clamp-wash-spray',
-      stageIndex: 1,
-      stageTitle: 'Clamp, Hood & Cleaning Spray',
-      stageSubtitle: 'End clamps grip shoes · hinged hoods shield openings · P-C side wash spray active',
-      clampClose,
-      hoodEngage,
-      trayOffsetZ: 0,
-      headLower: 0,
-      brushContactPulse: 0,
-      washSprayIntensity: washSpray,
-      washSprayKind: 'clean',
-      drainFlowIntensity: drainFlow,
-      mistIntensity: 0,
-      airDryIntensity: 0,
-      blowerRpm: 0,
-      heaterIntensity: 0.18,
-      motors: {
-        clampsHood: true,
-        trayDrive: false,
-        washRinsePumps: washSpray > 0.12,
-        headMistPumps: false,
-        blowerDryer: false,
-      },
-    };
-  }
+  const pose = (key: keyof Pose) => {
+    const [delay, duration] = phase.timing?.[key] ?? [0, Math.min(1, phase.duration)];
+    return from[key] + (phase.pose[key] - from[key]) * smoothstep(delay, delay + duration, local);
+  };
 
-  // Stage 2: 4.5 .. 12.5s — Rack drive shuttles tray smoothly past the 3 upright soft brushes, then P-W rinses
-  if (t < 12.5) {
-    const local = t - 4.5;
-    const dur = 8.0;
-    const env = smoothstep(0.0, 0.75, local) * (1.0 - smoothstep(dur - 0.9, dur, local));
-    const isRinse = local >= 4.6;
-    // 3 smooth back-and-forth shuttle strokes across the 8s window
-    const trayOffsetZ = Math.sin(local * ((Math.PI * 3.0) / dur) * 2.0) * 0.086 * env;
-    const sprayBlend = isRinse
-      ? smoothstep(4.6, 5.1, local) * (1.0 - smoothstep(dur - 0.85, dur, local))
-      : smoothstep(0.0, 0.35, local) * (1.0 - smoothstep(4.25, 4.6, local));
-    return {
-      active: true,
-      paused,
-      elapsedS: t,
-      progressPct,
-      stageId: 'tray-shuttle-brush',
-      stageIndex: 2,
-      stageTitle: isRinse ? 'Rinse Spray & Grate Drainage' : 'Tray Shuttle & Soft-Brush Scrub',
-      stageSubtitle: isRinse
-        ? 'P-W rinse jets clear solution · runoff drains freely through grate into drip tray & waste tank'
-        : 'Rack drive shuttles sneakers smoothly past the 3 preserved upright soft brushes',
-      clampClose: 1,
-      hoodEngage: 1,
-      trayOffsetZ,
-      headLower: 0,
-      brushContactPulse: env,
-      washSprayIntensity: (isRinse ? 0.96 : 0.86) * Math.max(sprayBlend, 0.25 * env),
-      washSprayKind: isRinse ? 'rinse' : 'clean',
-      drainFlowIntensity: 0.78 + 0.22 * env,
-      mistIntensity: 0,
-      airDryIntensity: 0,
-      blowerRpm: 0,
-      heaterIntensity: 0.2,
-      motors: {
-        clampsHood: true,
-        trayDrive: env > 0.06,
-        washRinsePumps: env > 0.08,
-        headMistPumps: false,
-        blowerDryer: false,
-      },
-    };
-  }
+  const is = (id: PhaseId) => phase.id === id;
+  const washing = is('wash') || is('rinse');
 
-  // Stage 3: 12.5 .. 18.2s — Hoods flip back, rear-post head lowers, P-S + P-D fine mist runs, then interlock vent pause
-  if (t < 18.2) {
-    const local = t - 12.5;
-    const hoodEngage = 1.0 - smoothstep(0.0, 0.95, local);
-    const headLower = smoothstep(0.75, 2.05, local);
-    // Mist runs 2.0s .. 4.9s, then shuts off completely before Stage 4 drying (safety interlock!)
-    const mistIntensity = smoothstep(1.95, 2.55, local) * (1.0 - smoothstep(4.5, 5.05, local));
-    const residualDrain = (1.0 - smoothstep(0.0, 1.4, local)) * 0.45;
-    return {
-      active: true,
-      paused,
-      elapsedS: t,
-      progressPct,
-      stageId: 'head-lower-mist',
-      stageIndex: 3,
-      stageTitle: local >= 4.95 ? 'Mist Interlock · Vent Pause' : 'Lowering Head · Sanitize & Deodorize Mist',
-      stageSubtitle:
-        local >= 4.95
-          ? 'All liquid pumps stopped (safety interlock) · preparing warm-air interior drying'
-          : 'Hoods flipped back · rear-post head lowers into shoe openings for P-S & P-D fine mist',
-      clampClose: 1,
-      hoodEngage,
-      trayOffsetZ: 0,
-      headLower,
-      brushContactPulse: 0,
-      washSprayIntensity: 0,
-      washSprayKind: 'rinse',
-      drainFlowIntensity: residualDrain,
-      mistIntensity,
-      airDryIntensity: 0,
-      blowerRpm: 0,
-      heaterIntensity: 0.24 + smoothstep(4.5, 5.7, local) * 0.32,
-      motors: {
-        clampsHood: true,
-        trayDrive: false,
-        washRinsePumps: false,
-        headMistPumps: mistIntensity > 0.06,
-        blowerDryer: false,
-      },
-    };
-  }
+  // The carriage starts and ends each sweep parked at the toe end, so it never jumps
+  const sweeps = is('wash') ? 2 : 1;
+  const carriage = washing ? Math.cos(u * Math.PI * 2 * sweeps) : pose('park');
+  const brushSpin = washing ? envelope(local, phase.duration, 0, 0.6, 0.1) * (is('wash') ? 1 : 0.7) : 0;
 
-  // Stage 4: 18.2 .. 24.0s — Warm-air drying via lowered head (all pumps off!), then head lifts & clamps release
-  const local = t - 18.2;
-  const dryEnv = smoothstep(0.15, 0.95, local) * (1.0 - smoothstep(3.4, 4.2, local));
-  const headLower = 1.0 - smoothstep(3.95, 5.0, local);
-  const clampClose = 1.0 - smoothstep(4.65, 5.55, local);
+  const washSpray = is('wash')
+    ? smoothstep(0.1, 0.8, local)
+    : is('rinse')
+    ? 1 - smoothstep(phase.duration - 1.1, phase.duration - 0.3, local)
+    : 0;
+  const soap = is('wash') ? smoothstep(0.1, 0.8, local) * (1 - smoothstep(phase.duration - 0.8, phase.duration - 0.1, local)) : 0;
+  const foam = is('wash') ? smoothstep(0.08, 0.75, u) : is('rinse') ? 1 - smoothstep(0.05, 0.78, u) : 0;
+  const drain = is('wash') ? smoothstep(0.6, 1.8, local) : is('rinse') ? 1 : is('outerDry') ? 1 - smoothstep(0, 1.6, local) : 0;
+  const outerAir = is('outerDry') ? envelope(local, phase.duration, 0.1, 0.5, 0.1) : 0;
+  const mist = is('liquid') ? envelope(local, phase.duration, 0.1, 0.5, 0.15) : 0;
+  const interiorAir = is('interiorDry') ? envelope(local, phase.duration, 0.2, 0.6, 0.1) : 0;
+  const fan = Math.max(outerAir, interiorAir);
+  const heater = options.heat ? fan : 0;
+
+  const pipelineStep =
+    STEP_FOR_PHASE[phase.id] ??
+    (is('secure') || is('reach')
+      ? timeline.phases.slice(index).map((p) => STEP_FOR_PHASE[p.id]).find(Boolean) ?? null
+      : null);
+
+  const copy = COPY[phase.id];
+  const title =
+    is('liquid') ? (options.mode === 'deodorize' ? 'Deodorizing Mist' : 'Sanitizing Mist')
+    : is('interiorDry') && !options.heat ? 'Interior Drying (No Heat)'
+    : copy.title;
+
   return {
     active: true,
     paused,
     elapsedS: t,
-    progressPct,
-    stageId: 'warm-air-dry',
-    stageIndex: 4,
-    stageTitle: local > 4.05 ? 'Head Lift & Clamp Release' : 'Warm-Air Interior Drying',
-    stageSubtitle:
-      local > 4.05
-        ? 'All pumps off · lowering head parks upright and end clamps release shoes'
-        : 'DC fan & PTC heater drive warm airflow up rear duct through lowered head into shoes',
-    clampClose,
-    hoodEngage: 0,
-    trayOffsetZ: 0,
-    headLower,
-    brushContactPulse: 0,
-    washSprayIntensity: 0,
-    washSprayKind: 'rinse',
-    drainFlowIntensity: 0,
-    mistIntensity: 0,
-    airDryIntensity: dryEnv,
-    blowerRpm: 26.0 * dryEnv,
-    heaterIntensity: 0.26 + 0.74 * dryEnv,
-    motors: {
-      clampsHood: clampClose > 0.18,
-      trayDrive: false,
-      washRinsePumps: false,
-      headMistPumps: false,
-      blowerDryer: dryEnv > 0.05,
+    totalS: timeline.totalS,
+    progressPct: Math.round((t / timeline.totalS) * 100),
+    finished: t >= timeline.totalS,
+    phase: phase.id,
+    remainingS: Math.max(0, phase.duration - local),
+    step: pipelineStep,
+    demoStep: phase.demoStep ?? null,
+    title,
+    subtitle: copy.subtitle,
+    doorOpen: pose('door'),
+    locked: !UNLOCKED_PHASES.includes(phase.id),
+    shoes: pose('shoes'),
+    clamp: pose('clamp'),
+    carriage,
+    brushSpin,
+    head: pose('head'),
+    reach: pose('reach'),
+    washSpray,
+    soap,
+    foam,
+    drain,
+    outerAir,
+    mistS: options.mode === 'sanitize' ? mist : 0,
+    mistD: options.mode === 'deodorize' ? mist : 0,
+    interiorAir,
+    fan,
+    heater,
+    signal: ['select', 'pay'].includes(phase.id) ? 0.35 : is('complete') ? 0.2 : 1,
+    actuators: {
+      clamps: pose('clamp') > 0.02,
+      sweep: washing,
+      brushes: brushSpin > 0.02,
+      washPump: washSpray > 0.02,
+      dosingPump: soap > 0.02,
+      pumpS: options.mode === 'sanitize' && mist > 0.02,
+      pumpD: options.mode === 'deodorize' && mist > 0.02,
+      fan: fan > 0.02,
+      heater: heater > 0.02,
     },
   };
 }
